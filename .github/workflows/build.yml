@@ -69,6 +69,16 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: أيقونة التطبيق
+        run: |
+          RES=android/app/src/main/res
+          rm -rf "$RES/mipmap-anydpi-v26"
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            cp "android-res/ic_launcher-$d.png" "$RES/mipmap-$d/ic_launcher.png"
+            cp "android-res/ic_launcher-$d.png" "$RES/mipmap-$d/ic_launcher_round.png"
+          done
+          ls -l "$RES/mipmap-xxxhdpi"
+
       - name: نسخة واسم التطبيق
         run: |
           cd android
