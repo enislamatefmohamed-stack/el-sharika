@@ -28,6 +28,15 @@ const ST = {
 
 const ACCOUNTS_SEED = [
  {
+  "id": "keranlab2",
+  "name": "إسلام (الأدمن)",
+  "email": "keranlab2@gmail.com",
+  "kind": "admin",
+  "directorId": "adam",
+  "role": "صاحب الصلاحية الكاملة",
+  "hasPassword": true
+ },
+ {
   "id": "adam",
   "name": "آدم",
   "email": "adam@elsherka.com",
@@ -247,7 +256,7 @@ function render() {
   const main = $('#main');
   if (!main) return;
   const r = state.route;
-  $$('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === (r.name === 'orders' ? 'orders' : r.name === 'status' ? 'status' : r.name === 'accounts' ? 'accounts' : 'home')));
+  $$('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === (r.name === 'orders' ? 'orders' : r.name === 'status' ? 'status' : r.name === 'accounts' ? 'accounts' : r.name === 'room' ? 'room' : 'home')));
 
   if (r.name === 'home') renderHome(main);
   else if (r.name === 'director') renderDirector(main, r.params.id);
@@ -256,6 +265,7 @@ function render() {
   else if (r.name === 'orders') renderOrders(main);
   else if (r.name === 'status') renderStatus(main);
   else if (r.name === 'accounts') renderAccounts(main);
+  else if (r.name === 'room') renderRoom(main);
   else renderHome(main);
 }
 
@@ -402,7 +412,23 @@ function renderOrders(main) {
 }
 
 function accStatus(a) {
-  return a.hasPassword ? { cls: 'done', label: 'متاح للدخول' } : { cls: 'working', label: 'محتاج باسورد' };
+  if (a.existsInAuth === true) return { cls: 'done', label: 'متاح للدخول' };
+  if (a.existsInAuth === false) return { cls: 'working', label: 'محتاج باسورد' };
+  return { cls: 'idle', label: 'بيتحقق…' };
+}
+
+async function checkAccountExistence(acc) {
+  if (state.mode !== 'cloud') return;
+  const r = await authRest('signInWithPassword', { email: acc.email, password: 'x-' + Math.random().toString(36).slice(2) + '-check', returnSecureToken: true });
+  const exists = !(r.code === 'EMAIL_NOT_FOUND');
+  if (fb) {
+    const { fsMod, db } = fb;
+    try {
+      await fsMod.setDoc(fsMod.doc(db, 'accounts', acc.id), {
+        email: acc.email, name: acc.name, existsInAuth: exists, existsCheckedAt: Date.now()
+      }, { merge: true });
+    } catch (e) {}
+  }
 }
 
 function renderAccounts(main) {
@@ -442,6 +468,23 @@ function renderAccounts(main) {
   });
   const nb = $('#newAccBtn');
   if (nb) nb.onclick = openNewAccount;
+
+  // تحقق حقيقي من وجود كل حساب في Firebase Auth
+  accs.forEach(a => {
+    const stale = a.existsCheckedAt ? (Date.now() - a.existsCheckedAt > 86400000) : true;
+    if (a.existsInAuth === undefined || stale) checkAccountExistence(a);
+  });
+  if (isAdmin() && !accs.find(a => a.id === 'keranlab2')) ensureAdminAccount();
+}
+
+async function ensureAdminAccount() {
+  if (state.mode !== 'cloud' || !fb) return;
+  const { fsMod, db } = fb;
+  try {
+    await fsMod.setDoc(fsMod.doc(db, 'accounts', 'keranlab2'), {
+      id: 'keranlab2', name: 'إسلام (الأدمن)', email: ADMIN_EMAIL, kind: 'admin', createdAt: Date.now()
+    }, { merge: true });
+  } catch (e) {}
 }
 
 async function authRest(path, body) {
@@ -500,7 +543,7 @@ function openSetPassword(acc) {
 async function markHasPassword(acc, val) {
   if (state.mode === 'cloud' && fb) {
     const { fsMod, db } = fb;
-    await fsMod.setDoc(fsMod.doc(db, 'accounts', acc.id), { hasPassword: val, email: acc.email, name: acc.name }, { merge: true });
+    await fsMod.setDoc(fsMod.doc(db, 'accounts', acc.id), { hasPassword: val, existsInAuth: val, existsCheckedAt: Date.now(), email: acc.email, name: acc.name }, { merge: true });
   } else {
     const a = state.accounts.find(x => x.id === acc.id);
     if (a) a.hasPassword = val;
@@ -540,6 +583,13 @@ function openNewAccount() {
       btn.disabled = false; btn.textContent = 'إنشاء الحساب';
     }
   };
+}
+
+function renderRoom(main) {
+  setSubtitle('الغرفة');
+  main.innerHTML = `
+    <div class="page-head"><div><h1 class="page-title">الغرفة</h1></div></div>
+    <div class="empty"><b>الغرفة</b>الصفحة جاهزة ومستنية التفاصيل.</div>`;
 }
 
 function renderStatus(main) {
@@ -770,6 +820,7 @@ function parseHash() {
   if (parts[0] === 'orders') return { name: 'orders', params: {} };
   if (parts[0] === 'status') return { name: 'status', params: {} };
   if (parts[0] === 'accounts') return { name: 'accounts', params: {} };
+  if (parts[0] === 'room') return { name: 'room', params: {} };
   return { name: 'home', params: {} };
 }
 
