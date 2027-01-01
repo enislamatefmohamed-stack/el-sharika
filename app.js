@@ -59,208 +59,27 @@ const ACCOUNTS_SEED = [
   "name": "آدم",
   "email": "adam@elsherka.com",
   "kind": "director",
+  "directorId": "adam",
   "role": "مدير قسم الكود والذكاء الاصطناعي",
-  "directorId": "adam"
+  "hasPassword": false
  },
  {
   "id": "aser",
   "name": "آسر",
   "email": "aser@elsherka.com",
   "kind": "director",
+  "directorId": "aser",
   "role": "مدير قسم التعليم والكورسات",
-  "directorId": "aser"
+  "hasPassword": false
  },
  {
   "id": "idris",
   "name": "إدريس",
   "email": "idris@elsherka.com",
   "kind": "director",
+  "directorId": "idris",
   "role": "مدير مساحة جديدة",
-  "directorId": "idris"
- },
- {
-  "id": "karim",
-  "name": "كريم",
-  "email": "karim@elsherka.com",
-  "kind": "agent",
-  "role": "يوتيوب",
-  "directorId": "adam"
- },
- {
-  "id": "bilal",
-  "name": "بلال",
-  "email": "bilal@elsherka.com",
-  "kind": "agent",
-  "role": "فيسبوك",
-  "directorId": "adam"
- },
- {
-  "id": "amr",
-  "name": "عمرو",
-  "email": "amr@elsherka.com",
-  "kind": "agent",
-  "role": "تيليجرام",
-  "directorId": "adam"
- },
- {
-  "id": "sara",
-  "name": "سارة",
-  "email": "sara@elsherka.com",
-  "kind": "agent",
-  "role": "المقالات",
-  "directorId": "adam"
- },
- {
-  "id": "yassin",
-  "name": "ياسين",
-  "email": "yassin@elsherka.com",
-  "kind": "agent",
-  "role": "الأرشفة والـSEO",
-  "directorId": "adam"
- },
- {
-  "id": "sameh",
-  "name": "سامح",
-  "email": "sameh@elsherka.com",
-  "kind": "agent",
-  "role": "البودكاست",
-  "directorId": "adam"
- },
- {
-  "id": "mayar",
-  "name": "ميار",
-  "email": "mayar@elsherka.com",
-  "kind": "agent",
-  "role": "قصص الأطفال",
-  "directorId": "adam"
- },
- {
-  "id": "medhat",
-  "name": "مدحت",
-  "email": "medhat@elsherka.com",
-  "kind": "agent",
-  "role": "مستقل",
-  "directorId": "adam"
- },
- {
-  "id": "hesham",
-  "name": "هشام",
-  "email": "hesham@elsherka.com",
-  "kind": "agent",
-  "role": "أمازون",
-  "directorId": "adam"
- },
- {
-  "id": "hatem",
-  "name": "حاتم",
-  "email": "hatem@elsherka.com",
-  "kind": "agent",
-  "role": "الشغل بره",
-  "directorId": "adam"
- },
- {
-  "id": "amin",
-  "name": "أمين",
-  "email": "amin@elsherka.com",
-  "kind": "agent",
-  "role": "المبادرات الحكومية",
-  "directorId": "adam"
- },
- {
-  "id": "exams",
-  "name": "مراقب الامتحانات",
-  "email": "exams@elsherka.com",
-  "kind": "agent",
-  "role": "جداول امتحانات إدارة أكتوبر",
-  "directorId": "adam"
- },
- {
-  "id": "ziad",
-  "name": "زياد",
-  "email": "ziad@elsherka.com",
-  "kind": "agent",
-  "role": "الهاكر",
-  "directorId": "aser"
- },
- {
-  "id": "hoda",
-  "name": "هدى",
-  "email": "hoda@elsherka.com",
-  "kind": "agent",
-  "role": "لغة عربية",
-  "directorId": "aser"
- },
- {
-  "id": "dina",
-  "name": "دينا",
-  "email": "dina@elsherka.com",
-  "kind": "agent",
-  "role": "إنجليزي",
-  "directorId": "aser"
- },
- {
-  "id": "tarek",
-  "name": "طارق",
-  "email": "tarek@elsherka.com",
-  "kind": "agent",
-  "role": "رياضيات",
-  "directorId": "aser"
- },
- {
-  "id": "nour",
-  "name": "نور",
-  "email": "nour@elsherka.com",
-  "kind": "agent",
-  "role": "علوم",
-  "directorId": "aser"
- },
- {
-  "id": "rami",
-  "name": "رامي",
-  "email": "rami@elsherka.com",
-  "kind": "agent",
-  "role": "دراسات اجتماعية",
-  "directorId": "aser"
- },
- {
-  "id": "laila",
-  "name": "ليلى",
-  "email": "laila@elsherka.com",
-  "kind": "agent",
-  "role": "الكورسات",
-  "directorId": "aser"
- },
- {
-  "id": "hossam",
-  "name": "حسام",
-  "email": "hossam@elsherka.com",
-  "kind": "agent",
-  "role": "البرامج التعليمية",
-  "directorId": "aser"
- },
- {
-  "id": "khaled",
-  "name": "خالد",
-  "email": "khaled@elsherka.com",
-  "kind": "agent",
-  "role": "التطبيقات",
-  "directorId": "aser"
- },
- {
-  "id": "ibrahim",
-  "name": "إبراهيم",
-  "email": "ibrahim@elsherka.com",
-  "kind": "agent",
-  "role": "المواقع",
-  "directorId": "aser"
- },
- {
-  "id": "fady",
-  "name": "فادي",
-  "email": "fady@elsherka.com",
-  "kind": "agent",
-  "role": "البرامج",
-  "directorId": "aser"
+  "hasPassword": false
  }
 ];
 
@@ -626,11 +445,7 @@ function renderOrders(main) {
 }
 
 function accStatus(a) {
-  if (!a.lastSeenAt) return { cls: 'idle', label: 'لسه ما دخلش' };
-  const mins = (Date.now() - a.lastSeenAt) / 60000;
-  if (mins < 15) return { cls: 'done', label: 'متصل' };
-  if (mins < 1440) return { cls: 'working', label: 'آخر دخول ' + ar2(Math.round(mins / 60)) + ' ساعة' };
-  return { cls: 'idle', label: 'آخر دخول ' + fmtTime(a.lastSeenAt) };
+  return a.hasPassword ? { cls: 'done', label: 'متاح للدخول' } : { cls: 'working', label: 'محتاج باسورد' };
 }
 
 function renderAccounts(main) {
@@ -640,89 +455,131 @@ function renderAccounts(main) {
     <div class="page-head"><div><h1 class="page-title">الحسابات</h1>
       <div class="page-sub">${ar2(accs.length)} حساب على دومين elsherka.com</div></div></div>
     <div class="row-line" style="background:#eef4ff;box-shadow:none;font-size:12.5px;line-height:1.7;display:block">
-      كل الحسابات بنفس المستوى دلوقتي: يقدر يقرأ كل حاجة ويكتب كروت وشات، ومفيش حذف. الصلاحيات هتتحدد بعدين.
+      إنت اللي بتحط كلمة السر بنفسك. اضغط «تعيين كلمة سر» جنب أي حساب، واكتب الباسورد اللي تحبه — وبعدها احفظه في الخزنة.
     </div>
-    ${isAdmin() ? `<button class="add-btn" id="newAccBtn">+ إنشاء حساب</button>` : ''}
-    <div id="accList"></div>`;
+    <div id="accList"></div>
+    ${isAdmin() ? `<button class="add-btn" id="newAccBtn" style="margin-top:6px">+ إضافة حساب</button>` : ''}`;
+
   const wrap = $('#accList');
-  if (!accs.length) wrap.innerHTML = '<div class="empty"><b>مفيش حسابات</b>اضغط «إنشاء حساب».</div>';
   accs.forEach(a => {
     const st = accStatus(a);
     const el = document.createElement('div');
     el.className = 'card';
+    el.style.flexDirection = 'column';
+    el.style.alignItems = 'stretch';
     el.innerHTML = `
-      <div class="avatar" style="background:${a.kind === 'director' ? director(a.directorId).color : colorFor(a.name || a.email)}">${esc(initialOf(a.name || a.email))}</div>
-      <div class="card-body">
-        <div class="card-name">${esc(a.name || '')}</div>
-        <div class="card-role" dir="ltr" style="text-align:right">${esc(a.email || '')}</div>
+      <div style="display:flex;align-items:center;gap:13px">
+        <div class="avatar" style="background:${a.kind === 'director' ? director(a.directorId).color : colorFor(a.name || a.email)}">${esc(initialOf(a.name || a.email))}</div>
+        <div class="card-body">
+          <div class="card-name">${esc(a.name || '')}</div>
+          <div class="card-role" dir="ltr" style="text-align:right">${esc(a.email || '')}</div>
+        </div>
+        <div class="card-meta"><span class="chip ${st.cls}"><i></i>${st.label}</span></div>
       </div>
-      <div class="card-meta"><span class="chip ${st.cls}"><i></i>${st.label}</span></div>`;
+      ${isAdmin() ? `<button class="btn soft" data-setpass="${esc(a.id)}" style="margin-top:12px;padding:11px;font-size:13px">تعيين كلمة سر</button>` : ''}`;
     wrap.appendChild(el);
   });
-  const b = $('#newAccBtn');
-  if (b) b.onclick = openNewAccount;
+  $$('[data-setpass]').forEach(b => b.onclick = () => {
+    const acc = state.accounts.find(x => x.id === b.dataset.setpass);
+    if (acc) openSetPassword(acc);
+  });
+  const nb = $('#newAccBtn');
+  if (nb) nb.onclick = openNewAccount;
 }
 
-function genPassword(len) {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_=+?';
-  const u = new Uint32Array(len || 20);
-  crypto.getRandomValues(u);
-  return Array.from(u).map(x => chars[x % chars.length]).join('');
-}
-
-async function createAuthUser(email, password) {
-  const res = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + firebaseConfig.apiKey, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password, returnSecureToken: true })
+async function authRest(path, body) {
+  const res = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:' + path + '?key=' + firebaseConfig.apiKey, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
   });
   const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((j.error && j.error.message) || 'ERROR');
-  return j;
+  return { ok: res.ok, j, code: (j.error && j.error.message) || '' };
+}
+
+function openSetPassword(acc) {
+  openSheet('تعيين كلمة سر — ' + acc.name, `
+    <p class="page-sub" dir="ltr" style="text-align:right;margin:0 2px 12px">${esc(acc.email)}</p>
+    <label class="fld"><span>كلمة السر</span><input id="pw1" type="password" dir="ltr" placeholder="••••••••" minlength="6"></label>
+    <label class="fld"><span>تأكيد كلمة السر</span><input id="pw2" type="password" dir="ltr" placeholder="••••••••" minlength="6"></label>
+    <button class="btn primary" id="savePw">احفظ كلمة السر</button>
+    <div id="pwResult"></div>`);
+  const btn = $('#savePw');
+  btn.onclick = async () => {
+    const p1 = $('#pw1').value, p2 = $('#pw2').value;
+    const out = $('#pwResult');
+    if (p1.length < 6) { out.innerHTML = '<p class="login-err">كلمة السر ٦ حروف على الأقل.</p>'; return; }
+    if (p1 !== p2) { out.innerHTML = '<p class="login-err">كلمتين السر مش زي بعض.</p>'; return; }
+    btn.disabled = true; btn.textContent = 'لحظة…';
+    try {
+      if (state.mode !== 'cloud') { await markHasPassword(acc, true); out.innerHTML = '<p class="login-note">تم في وضع العرض.</p>'; btn.remove(); return; }
+      let r = await authRest('signUp', { email: acc.email, password: p1, returnSecureToken: true });
+      if (!r.ok && r.code === 'EMAIL_EXISTS') {
+        out.innerHTML = `<p class="login-err">الحساب ده متسجل قبل كده. عشان تغيّر الباسورد اكتب الباسورد القديم.</p>
+          <label class="fld"><span>الباسورد القديم</span><input id="pwOld" type="password" dir="ltr"></label>
+          <button class="btn red" id="rotatePw">غيّر الباسورد</button>`;
+        btn.remove();
+        $('#rotatePw').onclick = async () => {
+          const old = $('#pwOld').value;
+          const s1 = await authRest('signInWithPassword', { email: acc.email, password: old, returnSecureToken: true });
+          if (!s1.ok) { out.innerHTML = '<p class="login-err">الباسورد القديم غلط.</p>'; return; }
+          const d = await authRest('delete', { idToken: s1.j.idToken });
+          if (!d.ok) { out.innerHTML = '<p class="login-err">مقدرتش أغيّر الباسورد.</p>'; return; }
+          const s2 = await authRest('signUp', { email: acc.email, password: p1, returnSecureToken: true });
+          if (!s2.ok) { out.innerHTML = '<p class="login-err">حصل خطأ: ' + esc(s2.code) + '</p>'; return; }
+          await markHasPassword(acc, true);
+          $('#sheetBody').innerHTML = '<div class="oc-note">تم تغيير كلمة السر ✓ — احفظها في الخزنة.</div>';
+        };
+        return;
+      }
+      if (!r.ok) throw new Error(r.code || 'ERROR');
+      await markHasPassword(acc, true);
+      $('#sheetBody').innerHTML = '<div class="oc-note">تم تعيين كلمة السر ✓ — الحساب بقى متاح للدخول. احفظ الباسورد في الخزنة.</div>';
+    } catch (e) {
+      out.innerHTML = '<p class="login-err">حصل خطأ: ' + esc(String(e.message || e)) + '</p>';
+      btn.disabled = false; btn.textContent = 'احفظ كلمة السر';
+    }
+  };
+}
+
+async function markHasPassword(acc, val) {
+  if (state.mode === 'cloud' && fb) {
+    const { fsMod, db } = fb;
+    await fsMod.setDoc(fsMod.doc(db, 'accounts', acc.id), { hasPassword: val, email: acc.email, name: acc.name }, { merge: true });
+  } else {
+    const a = state.accounts.find(x => x.id === acc.id);
+    if (a) a.hasPassword = val;
+    render();
+  }
 }
 
 function openNewAccount() {
   openSheet('حساب جديد', `
     <label class="fld"><span>الاسم</span><input id="accName" placeholder="مثال: سارة"></label>
     <label class="fld"><span>الإيميل</span><input id="accEmail" dir="ltr" placeholder="sara@elsherka.com"></label>
+    <label class="fld"><span>كلمة السر</span><input id="accPw" type="password" dir="ltr" minlength="6"></label>
     <button class="btn primary" id="createAcc">إنشاء الحساب</button>
     <div id="accResult"></div>`);
   const btn = $('#createAcc');
   btn.onclick = async () => {
     const name = $('#accName').value.trim();
     let email = $('#accEmail').value.trim().toLowerCase();
-    if (!name || !email) return;
+    const pw = $('#accPw').value;
+    if (!name || !email || pw.length < 6) return;
     if (!email.includes('@')) email += '@elsherka.com';
-    if (!/^[a-z0-9._-]+@elsherka\.com$/.test(email)) {
-      $('#accResult').innerHTML = '<p class="login-err">الإيميل لازم يكون على شكل اسم@elsherka.com بحروف إنجليزي.</p>';
-      return;
-    }
+    const id = email.split('@')[0];
     btn.disabled = true; btn.textContent = 'لحظة…';
-    const pass = genPassword(20);
     try {
-      await createAuthUser(email, pass);
-      const id = email.split('@')[0];
-      const doc = { id, name, email, createdAt: Date.now(), createdBy: state.user ? state.user.email : '' };
-      if (state.mode === 'cloud' && fb) {
+      if (state.mode === 'cloud') {
+        const r = await authRest('signUp', { email, password: pw, returnSecureToken: true });
+        if (!r.ok) throw new Error(r.code === 'EMAIL_EXISTS' ? 'الإيميل ده متسجل قبل كده.' : r.code);
         const { fsMod, db } = fb;
-        await fsMod.setDoc(fsMod.doc(db, 'accounts', id), doc, { merge: true });
+        await fsMod.setDoc(fsMod.doc(db, 'accounts', id), { id, name, email, hasPassword: true, createdAt: Date.now(), createdBy: state.user ? state.user.email : '' }, { merge: true });
       } else {
-        state.accounts.push(doc); render();
+        state.accounts.push({ id, name, email, hasPassword: true, createdAt: Date.now() });
+        render();
       }
-      $('#accResult').innerHTML = `
-        <div class="oc-note" style="margin-top:14px">
-          <b>الحساب اتعمل.</b><br>الإيميل: <span dir="ltr">${esc(email)}</span><br>
-          كلمة السر: <code dir="ltr" style="font-size:13px">${esc(pass)}</code><br>
-          <span style="color:#b45309">انسخها وحفظها دلوقتي — مش هتظهر تاني.</span>
-        </div>
-        <button class="btn soft" id="copyPass" style="margin-top:10px">انسخ كلمة السر</button>`;
-      $('#copyPass').onclick = () => {
-        navigator.clipboard.writeText(pass).then(() => { $('#copyPass').textContent = 'اتنسخت ✓'; }).catch(() => {});
-      };
-      btn.remove();
+      closeSheet();
     } catch (e) {
-      const m = String(e.message || e);
-      const msg = m === 'EMAIL_EXISTS' ? 'الإيميل ده متسجل قبل كده.' : ('حصل خطأ: ' + m);
-      $('#accResult').innerHTML = `<p class="login-err">${esc(msg)}</p>`;
+      $('#accResult').innerHTML = '<p class="login-err">' + esc(String(e.message || e)) + '</p>';
       btn.disabled = false; btn.textContent = 'إنشاء الحساب';
     }
   };
