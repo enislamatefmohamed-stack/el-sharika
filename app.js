@@ -53,12 +53,224 @@ const ST = {
   fix:     { label: 'محتاج مراجعة', cls: 'fix' }
 };
 
+const ACCOUNTS_SEED = [
+ {
+  "id": "adam",
+  "name": "آدم",
+  "email": "adam@elsherka.com",
+  "kind": "director",
+  "role": "مدير قسم الكود والذكاء الاصطناعي",
+  "directorId": "adam"
+ },
+ {
+  "id": "aser",
+  "name": "آسر",
+  "email": "aser@elsherka.com",
+  "kind": "director",
+  "role": "مدير قسم التعليم والكورسات",
+  "directorId": "aser"
+ },
+ {
+  "id": "idris",
+  "name": "إدريس",
+  "email": "idris@elsherka.com",
+  "kind": "director",
+  "role": "مدير مساحة جديدة",
+  "directorId": "idris"
+ },
+ {
+  "id": "karim",
+  "name": "كريم",
+  "email": "karim@elsherka.com",
+  "kind": "agent",
+  "role": "يوتيوب",
+  "directorId": "adam"
+ },
+ {
+  "id": "bilal",
+  "name": "بلال",
+  "email": "bilal@elsherka.com",
+  "kind": "agent",
+  "role": "فيسبوك",
+  "directorId": "adam"
+ },
+ {
+  "id": "amr",
+  "name": "عمرو",
+  "email": "amr@elsherka.com",
+  "kind": "agent",
+  "role": "تيليجرام",
+  "directorId": "adam"
+ },
+ {
+  "id": "sara",
+  "name": "سارة",
+  "email": "sara@elsherka.com",
+  "kind": "agent",
+  "role": "المقالات",
+  "directorId": "adam"
+ },
+ {
+  "id": "yassin",
+  "name": "ياسين",
+  "email": "yassin@elsherka.com",
+  "kind": "agent",
+  "role": "الأرشفة والـSEO",
+  "directorId": "adam"
+ },
+ {
+  "id": "sameh",
+  "name": "سامح",
+  "email": "sameh@elsherka.com",
+  "kind": "agent",
+  "role": "البودكاست",
+  "directorId": "adam"
+ },
+ {
+  "id": "mayar",
+  "name": "ميار",
+  "email": "mayar@elsherka.com",
+  "kind": "agent",
+  "role": "قصص الأطفال",
+  "directorId": "adam"
+ },
+ {
+  "id": "medhat",
+  "name": "مدحت",
+  "email": "medhat@elsherka.com",
+  "kind": "agent",
+  "role": "مستقل",
+  "directorId": "adam"
+ },
+ {
+  "id": "hesham",
+  "name": "هشام",
+  "email": "hesham@elsherka.com",
+  "kind": "agent",
+  "role": "أمازون",
+  "directorId": "adam"
+ },
+ {
+  "id": "hatem",
+  "name": "حاتم",
+  "email": "hatem@elsherka.com",
+  "kind": "agent",
+  "role": "الشغل بره",
+  "directorId": "adam"
+ },
+ {
+  "id": "amin",
+  "name": "أمين",
+  "email": "amin@elsherka.com",
+  "kind": "agent",
+  "role": "المبادرات الحكومية",
+  "directorId": "adam"
+ },
+ {
+  "id": "exams",
+  "name": "مراقب الامتحانات",
+  "email": "exams@elsherka.com",
+  "kind": "agent",
+  "role": "جداول امتحانات إدارة أكتوبر",
+  "directorId": "adam"
+ },
+ {
+  "id": "ziad",
+  "name": "زياد",
+  "email": "ziad@elsherka.com",
+  "kind": "agent",
+  "role": "الهاكر",
+  "directorId": "aser"
+ },
+ {
+  "id": "hoda",
+  "name": "هدى",
+  "email": "hoda@elsherka.com",
+  "kind": "agent",
+  "role": "لغة عربية",
+  "directorId": "aser"
+ },
+ {
+  "id": "dina",
+  "name": "دينا",
+  "email": "dina@elsherka.com",
+  "kind": "agent",
+  "role": "إنجليزي",
+  "directorId": "aser"
+ },
+ {
+  "id": "tarek",
+  "name": "طارق",
+  "email": "tarek@elsherka.com",
+  "kind": "agent",
+  "role": "رياضيات",
+  "directorId": "aser"
+ },
+ {
+  "id": "nour",
+  "name": "نور",
+  "email": "nour@elsherka.com",
+  "kind": "agent",
+  "role": "علوم",
+  "directorId": "aser"
+ },
+ {
+  "id": "rami",
+  "name": "رامي",
+  "email": "rami@elsherka.com",
+  "kind": "agent",
+  "role": "دراسات اجتماعية",
+  "directorId": "aser"
+ },
+ {
+  "id": "laila",
+  "name": "ليلى",
+  "email": "laila@elsherka.com",
+  "kind": "agent",
+  "role": "الكورسات",
+  "directorId": "aser"
+ },
+ {
+  "id": "hossam",
+  "name": "حسام",
+  "email": "hossam@elsherka.com",
+  "kind": "agent",
+  "role": "البرامج التعليمية",
+  "directorId": "aser"
+ },
+ {
+  "id": "khaled",
+  "name": "خالد",
+  "email": "khaled@elsherka.com",
+  "kind": "agent",
+  "role": "التطبيقات",
+  "directorId": "aser"
+ },
+ {
+  "id": "ibrahim",
+  "name": "إبراهيم",
+  "email": "ibrahim@elsherka.com",
+  "kind": "agent",
+  "role": "المواقع",
+  "directorId": "aser"
+ },
+ {
+  "id": "fady",
+  "name": "فادي",
+  "email": "fady@elsherka.com",
+  "kind": "agent",
+  "role": "البرامج",
+  "directorId": "aser"
+ }
+];
+
 /* ---------- الحالة ---------- */
 const state = {
   mode: 'cloud',        // cloud | local | demo
   user: null,
   agents: [],
   cards: [],
+  accounts: [],
   chat: [],
   route: { name: 'home', params: {} },
   filter: 'all',
@@ -156,12 +368,41 @@ async function loadCloud() {
     render();
   }, err => console.warn('cards', err));
 
+  onSnapshot(query(collection(db, 'accounts')), snap => {
+    const list = [];
+    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+    if (list.length) {
+      state.accounts = list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    } else {
+      state.accounts = ACCOUNTS_SEED.map(a => ({ ...a, createdAt: Date.now() }));
+      seedAccounts();
+    }
+    render();
+  }, err => console.warn('accounts', err));
+
   onSnapshot(query(collection(db, 'chat'), orderBy('at', 'asc')), snap => {
     const list = [];
     snap.forEach(d => list.push({ id: d.id, ...d.data() }));
     state.chat = list;
     renderChat();
   }, err => console.warn('chat', err));
+}
+
+async function seedAccounts() {
+  if (!isAdmin() || !fb) return;
+  const { fsMod, db } = fb;
+  try {
+    const batch = fsMod.writeBatch(db);
+    ACCOUNTS_SEED.forEach(a => batch.set(fsMod.doc(db, 'accounts', a.id), { ...a, createdAt: Date.now() }));
+    await batch.commit();
+  } catch (e) { console.warn('seed accounts', e); }
+}
+
+async function touchAccount(email) {
+  if (state.mode !== 'cloud' || !fb || !email) return;
+  const local = email.split('@')[0];
+  const { fsMod, db } = fb;
+  try { await fsMod.setDoc(fsMod.doc(db, 'accounts', local), { email, lastSeenAt: Date.now() }, { merge: true }); } catch (e) {}
 }
 
 async function seedAgents() {
@@ -230,7 +471,7 @@ function render() {
   const main = $('#main');
   if (!main) return;
   const r = state.route;
-  $$('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === (r.name === 'orders' ? 'orders' : r.name === 'status' ? 'status' : 'home')));
+  $$('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === (r.name === 'orders' ? 'orders' : r.name === 'status' ? 'status' : r.name === 'accounts' ? 'accounts' : 'home')));
 
   if (r.name === 'home') renderHome(main);
   else if (r.name === 'director') renderDirector(main, r.params.id);
@@ -238,6 +479,7 @@ function render() {
   else if (r.name === 'card') renderCard(main, r.params.id);
   else if (r.name === 'orders') renderOrders(main);
   else if (r.name === 'status') renderStatus(main);
+  else if (r.name === 'accounts') renderAccounts(main);
   else renderHome(main);
 }
 
@@ -381,6 +623,109 @@ function renderOrders(main) {
     <div id="ordList">${list.length ? list.map(c => cardItem(c, true)).join('') : `<div class="empty"><b>مفيش حاجة هنا</b>جرّب فلتر تاني.</div>`}</div>`;
   $$('.filter').forEach(b => b.onclick = () => { state.filter = b.dataset.f; render(); });
   $$('#ordList .oc').forEach(el => el.onclick = () => location.hash = '#/c/' + el.dataset.card);
+}
+
+function accStatus(a) {
+  if (!a.lastSeenAt) return { cls: 'idle', label: 'لسه ما دخلش' };
+  const mins = (Date.now() - a.lastSeenAt) / 60000;
+  if (mins < 15) return { cls: 'done', label: 'متصل' };
+  if (mins < 1440) return { cls: 'working', label: 'آخر دخول ' + ar2(Math.round(mins / 60)) + ' ساعة' };
+  return { cls: 'idle', label: 'آخر دخول ' + fmtTime(a.lastSeenAt) };
+}
+
+function renderAccounts(main) {
+  setSubtitle('الحسابات');
+  const accs = state.accounts.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  main.innerHTML = `
+    <div class="page-head"><div><h1 class="page-title">الحسابات</h1>
+      <div class="page-sub">${ar2(accs.length)} حساب على دومين elsherka.com</div></div></div>
+    <div class="row-line" style="background:#eef4ff;box-shadow:none;font-size:12.5px;line-height:1.7;display:block">
+      كل الحسابات بنفس المستوى دلوقتي: يقدر يقرأ كل حاجة ويكتب كروت وشات، ومفيش حذف. الصلاحيات هتتحدد بعدين.
+    </div>
+    ${isAdmin() ? `<button class="add-btn" id="newAccBtn">+ إنشاء حساب</button>` : ''}
+    <div id="accList"></div>`;
+  const wrap = $('#accList');
+  if (!accs.length) wrap.innerHTML = '<div class="empty"><b>مفيش حسابات</b>اضغط «إنشاء حساب».</div>';
+  accs.forEach(a => {
+    const st = accStatus(a);
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.innerHTML = `
+      <div class="avatar" style="background:${a.kind === 'director' ? director(a.directorId).color : colorFor(a.name || a.email)}">${esc(initialOf(a.name || a.email))}</div>
+      <div class="card-body">
+        <div class="card-name">${esc(a.name || '')}</div>
+        <div class="card-role" dir="ltr" style="text-align:right">${esc(a.email || '')}</div>
+      </div>
+      <div class="card-meta"><span class="chip ${st.cls}"><i></i>${st.label}</span></div>`;
+    wrap.appendChild(el);
+  });
+  const b = $('#newAccBtn');
+  if (b) b.onclick = openNewAccount;
+}
+
+function genPassword(len) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_=+?';
+  const u = new Uint32Array(len || 20);
+  crypto.getRandomValues(u);
+  return Array.from(u).map(x => chars[x % chars.length]).join('');
+}
+
+async function createAuthUser(email, password) {
+  const res = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + firebaseConfig.apiKey, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, returnSecureToken: true })
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((j.error && j.error.message) || 'ERROR');
+  return j;
+}
+
+function openNewAccount() {
+  openSheet('حساب جديد', `
+    <label class="fld"><span>الاسم</span><input id="accName" placeholder="مثال: سارة"></label>
+    <label class="fld"><span>الإيميل</span><input id="accEmail" dir="ltr" placeholder="sara@elsherka.com"></label>
+    <button class="btn primary" id="createAcc">إنشاء الحساب</button>
+    <div id="accResult"></div>`);
+  const btn = $('#createAcc');
+  btn.onclick = async () => {
+    const name = $('#accName').value.trim();
+    let email = $('#accEmail').value.trim().toLowerCase();
+    if (!name || !email) return;
+    if (!email.includes('@')) email += '@elsherka.com';
+    if (!/^[a-z0-9._-]+@elsherka\.com$/.test(email)) {
+      $('#accResult').innerHTML = '<p class="login-err">الإيميل لازم يكون على شكل اسم@elsherka.com بحروف إنجليزي.</p>';
+      return;
+    }
+    btn.disabled = true; btn.textContent = 'لحظة…';
+    const pass = genPassword(20);
+    try {
+      await createAuthUser(email, pass);
+      const id = email.split('@')[0];
+      const doc = { id, name, email, createdAt: Date.now(), createdBy: state.user ? state.user.email : '' };
+      if (state.mode === 'cloud' && fb) {
+        const { fsMod, db } = fb;
+        await fsMod.setDoc(fsMod.doc(db, 'accounts', id), doc, { merge: true });
+      } else {
+        state.accounts.push(doc); render();
+      }
+      $('#accResult').innerHTML = `
+        <div class="oc-note" style="margin-top:14px">
+          <b>الحساب اتعمل.</b><br>الإيميل: <span dir="ltr">${esc(email)}</span><br>
+          كلمة السر: <code dir="ltr" style="font-size:13px">${esc(pass)}</code><br>
+          <span style="color:#b45309">انسخها وحفظها دلوقتي — مش هتظهر تاني.</span>
+        </div>
+        <button class="btn soft" id="copyPass" style="margin-top:10px">انسخ كلمة السر</button>`;
+      $('#copyPass').onclick = () => {
+        navigator.clipboard.writeText(pass).then(() => { $('#copyPass').textContent = 'اتنسخت ✓'; }).catch(() => {});
+      };
+      btn.remove();
+    } catch (e) {
+      const m = String(e.message || e);
+      const msg = m === 'EMAIL_EXISTS' ? 'الإيميل ده متسجل قبل كده.' : ('حصل خطأ: ' + m);
+      $('#accResult').innerHTML = `<p class="login-err">${esc(msg)}</p>`;
+      btn.disabled = false; btn.textContent = 'إنشاء الحساب';
+    }
+  };
 }
 
 function renderStatus(main) {
@@ -547,6 +892,7 @@ function parseHash() {
   if (parts[0] === 'c') return { name: 'card', params: { id: parts[1] } };
   if (parts[0] === 'orders') return { name: 'orders', params: {} };
   if (parts[0] === 'status') return { name: 'status', params: {} };
+  if (parts[0] === 'accounts') return { name: 'accounts', params: {} };
   return { name: 'home', params: {} };
 }
 
@@ -603,6 +949,7 @@ async function boot() {
     state.mode = 'demo';
     state.user = { email: 'demo@sharika' };
     state.agents = DEFAULT_AGENTS.slice();
+    state.accounts = ACCOUNTS_SEED.map(a => ({ ...a, createdAt: Date.now() }));
     state.cards = [
       { id: 'd1', agentId: 'sara', agentName: 'سارة', directorId: 'adam', order: 'اكتب مقال عن أدوات الذكاء الاصطناعي للمدرسين', status: 'fix', agentNote: 'كتبت المقال (٩٠٠ كلمة) وجهزت صورة الغلاف.', reviewNote: 'العنوان طويل والصورة مش مناسبة', createdAt: Date.now() - 86400000, updatedAt: Date.now() },
       { id: 'd2', agentId: 'sara', agentName: 'سارة', directorId: 'adam', order: 'نزّل ٣ مقالات الأسبوع الجاي، وابعتي العناوين قبل النشر.', status: 'working', agentNote: 'بدأت في ١٢ مقال، خلصت ٥.', createdAt: Date.now() - 7200000 },
@@ -615,6 +962,7 @@ async function boot() {
     hideSplash();
     onRoute(); checkUpdate();
     $('#chatFab').onclick = openChat;
+    $('#tabAccounts').classList.remove('hidden');
     return;
   }
 
@@ -645,9 +993,8 @@ async function boot() {
       loadCloud();
       onRoute(); checkUpdate();
       $('#chatFab').onclick = openChat;
-      if (user.email !== ADMIN_EMAIL) {
-        // مستخدم مش أدمن: قراءة فقط
-      }
+      touchAccount(user.email);
+      $('#tabAccounts').classList.toggle('hidden', !isAdmin());
     } else {
       state.loaded = false;
       await minSplash;
