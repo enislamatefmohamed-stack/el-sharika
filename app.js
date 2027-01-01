@@ -603,6 +603,8 @@ function renderStatus(main) {
     <div id="stDirs"></div>
     <div class="section-title">الحساب</div>
     <div class="row-line"><span>${esc(state.user ? state.user.email : 'وضع العرض')}</span><span class="muted">${isAdmin() ? 'أدمن' : 'مشاهد'}</span></div>
+    <div class="row-line"><span>نسخة التطبيق <b>${esc(window.APP_VERSION || '—')}</b></span>
+      <button class="chip idle" id="checkUpdBtn" style="border:0">تحقق من التحديث</button></div>
     <button class="btn danger" id="logoutBtn" style="margin-top:12px">تسجيل خروج</button>
     <div style="height:14px"></div>`;
   const wrap = $('#stDirs');
@@ -614,6 +616,12 @@ function renderStatus(main) {
       <span class="muted">${ar2(s.cards.length)} كارت · ${ar2(s.review)} مراجعة</span>`;
     wrap.appendChild(el);
   });
+  const cu = $('#checkUpdBtn');
+  if (cu) cu.onclick = async () => {
+    cu.textContent = 'بيتحقق…';
+    const v = await checkUpdate();
+    cu.textContent = v ? ('الأحدث: ' + v) : 'مفيش نت';
+  };
   const lo = $('#logoutBtn');
   if (lo) lo.onclick = doLogout;
 }
@@ -760,23 +768,40 @@ function onRoute() {
 }
 
 /* ---------- التحديث ---------- */
+const UPDATE_URL = 'https://enislamatefmohamed-stack.github.io/el-sharika/version.json';
+
+async function fetchLatestVersion() {
+  const res = await fetch(UPDATE_URL + '?t=' + Date.now(), { cache: 'no-store' });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.json();
+}
+
+function showUpdateBar(info) {
+  const bar = $('#updateBar');
+  if (!bar) return;
+  $('#updateText').textContent = 'فيه تحديث جديد — نسخة ' + info.version;
+  const btn = $('#updateBtn');
+  btn.href = info.apk || 'https://github.com/enislamatefmohamed-stack/el-sharika/releases/latest/download/el-sharika.apk';
+  btn.onclick = (ev) => {
+    const cap = window.Capacitor;
+    if (cap && cap.isNativePlatform && cap.isNativePlatform()) { ev.preventDefault(); window.open(btn.href, '_system'); }
+  };
+  bar.classList.remove('hidden');
+}
+
 async function checkUpdate() {
   try {
-    const res = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
-    if (!res.ok) return;
-    const info = await res.json();
+    const info = await fetchLatestVersion();
     const cur = window.APP_VERSION || '0.0.0';
-    if (cmpVersion(info.version, cur) > 0) {
-      $('#updateText').textContent = 'فيه تحديث جديد — نسخة ' + info.version;
-      $('#updateBtn').href = info.apk || '#';
-      $('#updateBtn').onclick = (ev) => {
-        const cap = window.Capacitor;
-        if (cap && cap.isNativePlatform && cap.isNativePlatform()) { ev.preventDefault(); window.open(info.apk, '_system'); }
-      };
-      $('#updateBar').classList.remove('hidden');
-    }
-  } catch (e) {}
+    window.LATEST_VERSION = info.version;
+    if (cmpVersion(info.version, cur) > 0) showUpdateBar(info);
+    return info.version;
+  } catch (e) {
+    console.warn('update check failed', e);
+    return null;
+  }
 }
+
 function cmpVersion(a, b) {
   const pa = String(a || '0').split('.').map(Number), pb = String(b || '0').split('.').map(Number);
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
