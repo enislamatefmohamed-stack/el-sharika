@@ -112,4 +112,8 @@ jobs:
           git config user.email "keranlab2@gmail.com"
           git add version.json version.js
           git commit -m "chore: النسخة ${{ steps.ver.outputs.version }} [skip ci]" || echo "مفيش تغيير"
-          git push
+          for i in 1 2 3 4; do
+            git pull --rebase --autostash origin main && git push && break
+            echo "محاولة $i فشلت، بنعيد…"
+            sleep 5
+          done
