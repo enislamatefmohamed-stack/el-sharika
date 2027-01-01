@@ -2,30 +2,37 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signed() {
-      return request.auth != null;
+      return request.auth != null && request.auth.token.email != null;
+    }
+    function isAdmin() {
+      return signed() && request.auth.token.email == 'keranlab2@gmail.com';
+    }
+    function myId() {
+      return signed() ? request.auth.token.email.split('@')[0] : 'x';
+    }
+    // الحسابات المعتمدة: الأدمن أو أي حساب متسجل في صفحة الحسابات
+    function approved() {
+      return isAdmin() || (signed() && exists(/databases/$(database)/documents/accounts/$(myId())));
     }
     match /agents/{a} {
-      allow read: if signed();
-      allow create, update: if signed();
+      allow read, create, update: if approved();
       allow delete: if false;
     }
     match /cards/{c} {
-      allow read: if signed();
-      allow create, update: if signed();
+      allow read, create, update: if approved();
       allow delete: if false;
     }
     match /chat/{m} {
-      allow read, create: if signed();
+      allow read, create: if approved();
       allow update, delete: if false;
     }
     match /accounts/{id} {
-      allow read: if signed();
-      allow create, update: if signed();
+      allow read: if approved();
+      allow create, update: if isAdmin() || (approved() && id == myId());
       allow delete: if false;
     }
     match /audit/{x} {
-      allow read: if signed();
-      allow create: if signed();
+      allow read, create: if approved();
       allow update, delete: if false;
     }
     match /{document=**} {

@@ -19,33 +19,6 @@ const DIRECTORS = [
   { id: 'idris', name: 'إدريس', role: 'مساحة جديدة',              color: '#0ea5e9' }
 ];
 
-const DEFAULT_AGENTS = [
-  { id: 'karim',   directorId: 'adam', name: 'كريم',  role: 'يوتيوب' },
-  { id: 'bilal',   directorId: 'adam', name: 'بلال',  role: 'فيسبوك' },
-  { id: 'amr',     directorId: 'adam', name: 'عمرو',  role: 'تيليجرام' },
-  { id: 'sara',    directorId: 'adam', name: 'سارة',  role: 'المقالات' },
-  { id: 'yassin',  directorId: 'adam', name: 'ياسين', role: 'الأرشفة والـSEO' },
-  { id: 'sameh',   directorId: 'adam', name: 'سامح',  role: 'البودكاست' },
-  { id: 'mayar',   directorId: 'adam', name: 'ميار',  role: 'قصص الأطفال' },
-  { id: 'medhat',  directorId: 'adam', name: 'مدحت',  role: 'مستقل' },
-  { id: 'hesham',  directorId: 'adam', name: 'هشام',  role: 'أمازون' },
-  { id: 'hatem',   directorId: 'adam', name: 'حاتم',  role: 'الشغل بره' },
-  { id: 'amin',    directorId: 'adam', name: 'أمين',  role: 'المبادرات الحكومية' },
-  { id: 'exams',   directorId: 'adam', name: 'مراقب الامتحانات', role: 'جداول امتحانات إدارة أكتوبر' },
-
-  { id: 'ziad',    directorId: 'aser', name: 'زياد',   role: 'الهاكر' },
-  { id: 'hoda',    directorId: 'aser', name: 'هدى',    role: 'لغة عربية' },
-  { id: 'dina',    directorId: 'aser', name: 'دينا',   role: 'إنجليزي' },
-  { id: 'tarek',   directorId: 'aser', name: 'طارق',   role: 'رياضيات' },
-  { id: 'nour',    directorId: 'aser', name: 'نور',    role: 'علوم' },
-  { id: 'rami',    directorId: 'aser', name: 'رامي',   role: 'دراسات اجتماعية' },
-  { id: 'laila',   directorId: 'aser', name: 'ليلى',   role: 'الكورسات' },
-  { id: 'hossam',  directorId: 'aser', name: 'حسام',   role: 'البرامج التعليمية' },
-  { id: 'khaled',  directorId: 'aser', name: 'خالد',   role: 'التطبيقات' },
-  { id: 'ibrahim', directorId: 'aser', name: 'إبراهيم', role: 'المواقع' },
-  { id: 'fady',    directorId: 'aser', name: 'فادي',   role: 'البرامج' }
-];
-
 const ST = {
   new:     { label: 'جديد',        cls: 'new' },
   working: { label: 'شغال',        cls: 'working' },
@@ -155,7 +128,7 @@ const LS = {
 };
 
 function localLoad() {
-  state.agents = LS.get('agents', DEFAULT_AGENTS.slice());
+  state.agents = LS.get('agents', []);
   state.cards = LS.get('cards', []);
   state.chat = LS.get('chat', []);
 }
@@ -171,12 +144,7 @@ async function loadCloud() {
   onSnapshot(query(collection(db, 'agents')), snap => {
     const list = [];
     snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-    if (list.length) {
-      state.agents = list.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
-    } else {
-      state.agents = DEFAULT_AGENTS.slice();
-      seedAgents();
-    }
+    state.agents = list.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
     render();
   }, err => console.warn('agents', err));
 
@@ -224,17 +192,6 @@ async function touchAccount(email) {
   try { await fsMod.setDoc(fsMod.doc(db, 'accounts', local), { email, lastSeenAt: Date.now() }, { merge: true }); } catch (e) {}
 }
 
-async function seedAgents() {
-  if (!isAdmin() || !fb) return;
-  const { fsMod, db } = fb;
-  const { doc, writeBatch } = fsMod;
-  try {
-    const batch = writeBatch(db);
-    DEFAULT_AGENTS.forEach((a, i) => batch.set(doc(db, 'agents', a.id), { ...a, order: i, createdAt: Date.now() }));
-    await batch.commit();
-  } catch (e) { console.warn('seed', e); }
-}
-
 async function addCard(agentId, text) {
   const agent = agentById(agentId);
   const card = {
@@ -261,8 +218,8 @@ async function patchCard(id, patch) {
   }
 }
 
-async function addAgent(directorId, name, role) {
-  const a = { id: 'ag' + uid(), directorId, name, role, order: 999, createdAt: Date.now() };
+async function addAgent(directorId, name, role, current) {
+  const a = { id: 'ag' + uid(), directorId, name, role, current: current || '', order: 999, createdAt: Date.now() };
   if (state.mode === 'cloud' && fb) {
     const { fsMod, db } = fb;
     await fsMod.setDoc(fsMod.doc(db, 'agents', a.id), a);
@@ -361,7 +318,7 @@ function renderDirector(main, did) {
       <div class="avatar" style="background:${colorFor(a.name)}">${esc(initialOf(a.name))}<span class="dot" style="background:${openN ? '#f59e0b' : review ? '#ef4444' : '#22c55e'}"></span></div>
       <div class="card-body">
         <div class="card-name">${esc(a.name)}</div>
-        <div class="card-role">${esc(a.role || '')}</div>
+        <div class="card-role">${esc(a.role || '')}${a.current ? ' · ' + esc(a.current) : ''}</div>
       </div>
       <div class="card-meta">${chip}<span class="chev"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></span></div>`;
     wrap.appendChild(el);
@@ -646,14 +603,15 @@ function openAddCard(agentId) {
 }
 
 function openAddAgent(did) {
-  openSheet('وكيل جديد', `
+  openSheet('وكيل جديد — ' + director(did).name, `
     <label class="fld"><span>الاسم</span><input id="agName" placeholder="اسم الوكيل"></label>
-    <label class="fld"><span>الشغل</span><input id="agRole" placeholder="مثال: المقالات"></label>
+    <label class="fld"><span>القسم</span><input id="agRole" placeholder="مثال: المقالات"></label>
+    <label class="fld"><span>شغال على إيه</span><input id="agCurrent" placeholder="مثال: ٣ مقالات للأسبوع الجاي"></label>
     <button class="btn primary" id="saveAgent">احفظ الوكيل</button>`);
   $('#saveAgent').onclick = () => {
-    const n = $('#agName').value.trim(), r = $('#agRole').value.trim();
+    const n = $('#agName').value.trim(), r = $('#agRole').value.trim(), c = $('#agCurrent').value.trim();
     if (!n) return;
-    addAgent(did, n, r);
+    addAgent(did, n, r, c);
   };
 }
 
@@ -699,46 +657,100 @@ function renderChat() {
 /* ---------- الدخول ---------- */
 function authErrorText(code) {
   const map = {
-    'auth/invalid-email': 'الإيميل مش صح.',
-    'auth/user-not-found': 'مفيش حساب بالإيميل ده. اعمل حساب جديد.',
+    'auth/invalid-email': 'الإيميل مش مكتوب صح.',
+    'auth/user-not-found': 'مفيش حساب بالإيميل ده.',
     'auth/wrong-password': 'كلمة السر غلط.',
-    'auth/invalid-credential': 'الإيميل أو كلمة السر غلط.',
+    'auth/invalid-credential': 'كلمة السر غلط.',
+    'auth/invalid-login-credentials': 'كلمة السر غلط.',
     'auth/too-many-requests': 'محاولات كتير. استنى شوية وجرّب تاني.',
-    'auth/email-already-in-use': 'فيه حساب بالإيميل ده بالفعل — سجّل دخول.',
-    'auth/weak-password': 'كلمة السر قصيرة (٦ حروف على الأقل).',
+    'auth/email-already-in-use': 'فيه حساب بالإيميل ده بالفعل — اكتب كلمة السر الصح، أو اضغط «نسيت كلمة السر؟».',
+    'auth/weak-password': 'كلمة السر قصيرة — ٦ حروف على الأقل.',
     'auth/network-request-failed': 'مفيش نت. جرّب تاني.',
-    'auth/operation-not-allowed': 'الدخول بالإيميل مش مفعّل في Firebase لسه.',
-    'auth/popup-blocked': 'المتصفح منع نافذة جوجل. جرّب بالإيميل.',
-    'auth/unauthorized-domain': 'الدومين ده مش مسموح في Firebase Auth.'
+    'auth/operation-not-allowed': 'الدخول بالإيميل مش مفعّل في Firebase.',
+    'auth/missing-password': 'اكتب كلمة السر.'
   };
-  return map[code] || ('حصل خطأ: ' + code);
+  return map[code] || 'حصل خطأ في الدخول. جرّب تاني.';
 }
 
 function showLoginError(msg) {
   const el = $('#loginErr');
-  el.textContent = msg; el.classList.remove('hidden');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+function clearLoginError() {
+  const el = $('#loginErr');
+  el.textContent = '';
+  el.classList.add('hidden');
+}
+
+let loginMode = 'signin';
+
+function setLoginMode(mode) {
+  loginMode = mode;
+  clearLoginError();
+  const btn = $('#loginBtn');
+  const note = $('#loginNote');
+  if (mode === 'create') {
+    btn.textContent = 'اعمل الحساب';
+    $('#createLink').textContent = 'رجوع للدخول';
+    note.innerHTML = 'أول مرة: اكتب إيميلك وكلمة سر من عندك (٦ حروف على الأقل) وهيتعمل الحساب.';
+  } else {
+    btn.textContent = 'دخول';
+    $('#createLink').textContent = 'أول مرة؟ اعمل حساب';
+    note.innerHTML = 'الحساب الأدمن: <b>' + esc(ADMIN_EMAIL) + '</b>';
+  }
 }
 
 async function doEmailLogin() {
   const email = $('#email').value.trim().toLowerCase();
   const pass = $('#pass').value;
   const btn = $('#loginBtn');
-  if (!email || !pass) return;
-  btn.disabled = true; btn.textContent = 'لحظة…';
-  $('#loginErr').classList.add('hidden');
+  if (!email || !pass) { showLoginError('اكتب الإيميل وكلمة السر.'); return; }
+  clearLoginError();
+  btn.disabled = true;
+  const wasMode = loginMode;
+  btn.textContent = 'لحظة…';
+  const { auth, authMod } = fb;
+
   try {
-    const { auth, authMod } = fb;
+    if (wasMode === 'create') {
+      await authMod.createUserWithEmailAndPassword(auth, email, pass);
+      return;
+    }
     try {
       await authMod.signInWithEmailAndPassword(auth, email, pass);
+      return;
     } catch (e) {
-      if ((e.code === 'auth/user-not-found' || e.code === 'auth/invalid-credential' || e.code === 'auth/invalid-login-credentials') && email === ADMIN_EMAIL) {
+      const code = e.code || '';
+      if (code === 'auth/user-not-found') {
+        // الحساب مش موجود خالص — نعمله على طول
         await authMod.createUserWithEmailAndPassword(auth, email, pass);
-      } else throw e;
+        return;
+      }
+      throw e;
     }
   } catch (e) {
-    showLoginError(authErrorText(e.code || e.message));
+    const code = e.code || '';
+    showLoginError(authErrorText(code));
+    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' ||
+        code === 'auth/invalid-login-credentials' || code === 'auth/user-not-found') {
+      setLoginMode('signin');
+      showLoginError(authErrorText(code) + ' — لو أول مرة تعمل حساب اضغط «أول مرة؟ اعمل حساب».');
+    }
   } finally {
-    btn.disabled = false; btn.textContent = 'دخول';
+    btn.disabled = false;
+    btn.textContent = loginMode === 'create' ? 'اعمل الحساب' : 'دخول';
+  }
+}
+
+async function doForgotPassword() {
+  const email = $('#email').value.trim().toLowerCase() || ADMIN_EMAIL;
+  try {
+    const { auth, authMod } = fb;
+    await authMod.sendPasswordResetEmail(auth, email);
+    showLoginError('بعتنا رابط تغيير كلمة السر على ' + email + ' — افتح الإيميل واتبع الرابط، وبعدها ادخل بكلمة السر الجديدة.');
+  } catch (e) {
+    showLoginError(authErrorText(e.code || ''));
   }
 }
 
@@ -830,7 +842,7 @@ async function boot() {
   if (demo) {
     state.mode = 'demo';
     state.user = { email: 'demo@sharika' };
-    state.agents = DEFAULT_AGENTS.slice();
+    state.agents = [];
     state.accounts = ACCOUNTS_SEED.map(a => ({ ...a, createdAt: Date.now() }));
     state.cards = [
       { id: 'd1', agentId: 'sara', agentName: 'سارة', directorId: 'adam', order: 'اكتب مقال عن أدوات الذكاء الاصطناعي للمدرسين', status: 'fix', agentNote: 'كتبت المقال (٩٠٠ كلمة) وجهزت صورة الغلاف.', reviewNote: 'العنوان طويل والصورة مش مناسبة', createdAt: Date.now() - 86400000, updatedAt: Date.now() },
@@ -889,6 +901,8 @@ async function boot() {
   });
 
   $('#loginForm').onsubmit = (e) => { e.preventDefault(); doEmailLogin(); };
+  $('#createLink').onclick = () => setLoginMode(loginMode === 'create' ? 'signin' : 'create');
+  $('#forgotLink').onclick = doForgotPassword;
   $('#sheetWrap').onclick = (e) => { if (e.target.dataset.close) closeSheet(); };
   $('#chatFab').onclick = openChat;
 
