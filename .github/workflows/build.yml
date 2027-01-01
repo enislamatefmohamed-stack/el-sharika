@@ -86,14 +86,31 @@ jobs:
           sed -i 's/versionName "1.0"/versionName "${{ steps.ver.outputs.version }}"/' app/build.gradle
           grep -n "versionCode\|versionName" app/build.gradle
 
+      - name: مفتاح التوقيع الثابت
+        run: |
+          echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > android/app/sharika.jks
+          ls -l android/app/sharika.jks
+
       - name: ابنِ الـAPK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon -q
+          ./gradlew assembleRelease --no-daemon -q
 
-      - name: سمّي الملف
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk el-sharika.apk && ls -lh el-sharika.apk
+      - name: وقّع الـAPK بالمفتاح الثابت
+        env:
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "build-tools: $BT"
+          UNSIGNED=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          "$BT/zipalign" -f -p 4 "$UNSIGNED" aligned.apk
+          "$BT/apksigner" sign --ks android/app/sharika.jks --ks-pass env:KS_PASS --key-pass env:KEY_PASS --ks-key-alias "$KEY_ALIAS" --out el-sharika.apk aligned.apk
+          "$BT/apksigner" verify --print-certs el-sharika.apk | grep -i "SHA-256"
+          rm -f android/app/sharika.jks aligned.apk
+          ls -lh el-sharika.apk
 
       - name: انشر Release فيه الـAPK
         uses: softprops/action-gh-release@v2
