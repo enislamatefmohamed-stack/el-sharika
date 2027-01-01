@@ -896,7 +896,7 @@ async function boot() {
       $('#app').classList.add('hidden');
       $('#login').classList.remove('hidden');
       const note = $('#loginNote');
-      note.innerHTML = 'الحساب الأدمن: <b>' + esc(ADMIN_EMAIL) + '</b><br>أول مرة: اكتب الإيميل وكلمة سر من عندك (٦ حروف على الأقل) وهيتعمل الحساب على طول.';
+      note.innerHTML = 'الحساب الأدمن: <b>' + esc(ADMIN_EMAIL) + '</b><br>لو أول مرة، اضغط «أول مرة؟ اعمل حساب» واكتب كلمة سر من عندك.';
     }
   });
 
