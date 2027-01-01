@@ -1,360 +1,681 @@
-/* المجلس — الواجهة */
+/* الشركة — تطبيق إسلام · آدم · آسر · إدريس
+   واجهة + Firebase (Firestore + Auth) مع وضع محلي احتياطي. */
 
-(() => {
-  const $ = sel => document.querySelector(sel);
-  const el = (tag, cls, text) => {
-    const n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text != null) n.textContent = text;
-    return n;
-  };
+const ADMIN_EMAIL = 'keranlab2@gmail.com';
 
-  const TZ = 'Africa/Cairo';
-  const timeFmt = new Intl.DateTimeFormat('ar-EG', { hour: 'numeric', minute: '2-digit', timeZone: TZ });
-  const dayFmt = new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ });
-  const shortFmt = new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long', timeZone: TZ });
+const firebaseConfig = {
+  apiKey: "AIzaSyDTCD3xFkfgqmgICMRgTK1uDrXF1DUy8pk",
+  authDomain: "majlis-codeai.firebaseapp.com",
+  projectId: "majlis-codeai",
+  storageBucket: "majlis-codeai.firebasestorage.app",
+  messagingSenderId: "996973597267",
+  appId: "1:996973597267:web:f18bad805e4976f69caca6"
+};
 
-  function fmtTime(iso) { return iso ? timeFmt.format(new Date(iso)) : ''; }
-  function fmtDay(iso) { return iso ? dayFmt.format(new Date(iso)) : ''; }
-  function fmtWhen(iso) {
-    if (!iso) return '';
-    const d = new Date(iso);
-    const today = new Date();
-    const sameDay = d.toDateString() === today.toDateString();
-    const yest = new Date(today); yest.setDate(today.getDate() - 1);
-    if (sameDay) return 'اليوم ' + fmtTime(iso);
-    if (d.toDateString() === yest.toDateString()) return 'أمس ' + fmtTime(iso);
-    return shortFmt.format(d) + ' · ' + fmtTime(iso);
-  }
-  function dayKey(iso) { return new Date(iso).toDateString(); }
+/* ---------- البيانات الافتراضية ---------- */
+const DIRECTORS = [
+  { id: 'adam',  name: 'آدم',   role: 'الكود والذكاء الاصطناعي', color: '#2563eb' },
+  { id: 'aser',  name: 'آسر',   role: 'التعليم والكورسات',        color: '#7c3aed' },
+  { id: 'idris', name: 'إدريس', role: 'مساحة جديدة',              color: '#0ea5e9' }
+];
 
-  let filter = 'all';
-  let activeView = 'commands';
-  let statusTargetId = null;
+const DEFAULT_AGENTS = [
+  { id: 'karim',   directorId: 'adam', name: 'كريم',  role: 'يوتيوب' },
+  { id: 'bilal',   directorId: 'adam', name: 'بلال',  role: 'فيسبوك' },
+  { id: 'amr',     directorId: 'adam', name: 'عمرو',  role: 'تيليجرام' },
+  { id: 'sara',    directorId: 'adam', name: 'سارة',  role: 'المقالات' },
+  { id: 'yassin',  directorId: 'adam', name: 'ياسين', role: 'الأرشفة والـSEO' },
+  { id: 'sameh',   directorId: 'adam', name: 'سامح',  role: 'البودكاست' },
+  { id: 'mayar',   directorId: 'adam', name: 'ميار',  role: 'قصص الأطفال' },
+  { id: 'medhat',  directorId: 'adam', name: 'مدحت',  role: 'مستقل' },
+  { id: 'hesham',  directorId: 'adam', name: 'هشام',  role: 'أمازون' },
+  { id: 'hatem',   directorId: 'adam', name: 'حاتم',  role: 'الشغل بره' },
+  { id: 'amin',    directorId: 'adam', name: 'أمين',  role: 'المبادرات الحكومية' },
+  { id: 'exams',   directorId: 'adam', name: 'مراقب الامتحانات', role: 'جداول امتحانات إدارة أكتوبر' },
 
-  /* ---------------- toast ---------------- */
-  let toastEl = null, toastTimer = null;
-  function toast(msg) {
-    if (!toastEl) { toastEl = el('div', 'toast'); document.body.appendChild(toastEl); }
-    toastEl.textContent = msg;
-    requestAnimationFrame(() => toastEl.classList.add('show'));
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
-  }
+  { id: 'ziad',    directorId: 'aser', name: 'زياد',   role: 'الهاكر' },
+  { id: 'hoda',    directorId: 'aser', name: 'هدى',    role: 'لغة عربية' },
+  { id: 'dina',    directorId: 'aser', name: 'دينا',   role: 'إنجليزي' },
+  { id: 'tarek',   directorId: 'aser', name: 'طارق',   role: 'رياضيات' },
+  { id: 'nour',    directorId: 'aser', name: 'نور',    role: 'علوم' },
+  { id: 'rami',    directorId: 'aser', name: 'رامي',   role: 'دراسات اجتماعية' },
+  { id: 'laila',   directorId: 'aser', name: 'ليلى',   role: 'الكورسات' },
+  { id: 'hossam',  directorId: 'aser', name: 'حسام',   role: 'البرامج التعليمية' },
+  { id: 'khaled',  directorId: 'aser', name: 'خالد',   role: 'التطبيقات' },
+  { id: 'ibrahim', directorId: 'aser', name: 'إبراهيم', role: 'المواقع' },
+  { id: 'fady',    directorId: 'aser', name: 'فادي',   role: 'البرامج' }
+];
 
-  /* ---------------- commands ---------------- */
-  function renderCommands() {
-    const list = $('#commandList');
-    list.innerHTML = '';
-    const all = Store.commands();
-    const shown = filter === 'all' ? all : all.filter(c => c.status === filter);
-    $('#commandsEmpty').hidden = shown.length > 0;
-    if (!shown.length) {
-      $('#commandsEmpty').textContent = filter === 'all'
-        ? 'لسه مفيش أوامر. اكتب أول أمر فوق وابدأ.'
-        : 'مفيش أوامر بالحالة دي.';
-      return;
-    }
-    shown.forEach(cmd => list.appendChild(commandCard(cmd)));
-  }
+const ST = {
+  new:     { label: 'جديد',        cls: 'new' },
+  working: { label: 'شغال',        cls: 'working' },
+  done:    { label: 'تم التنفيذ',  cls: 'done' },
+  fix:     { label: 'محتاج مراجعة', cls: 'fix' }
+};
 
-  function commandCard(cmd) {
-    const card = el('article', 'cmd');
-    card.dataset.id = cmd.id;
+/* ---------- الحالة ---------- */
+const state = {
+  mode: 'cloud',        // cloud | local | demo
+  user: null,
+  agents: [],
+  cards: [],
+  chat: [],
+  route: { name: 'home', params: {} },
+  filter: 'all',
+  loaded: false
+};
 
-    const top = el('div', 'cmd-top');
-    const status = el('button', 'status ' + Store.STATUS[cmd.status].cls, Store.STATUS[cmd.status].label);
-    status.dataset.action = 'status';
-    status.setAttribute('aria-label', 'تغيير حالة الأمر');
-    top.appendChild(status);
-    top.appendChild(el('span', 'time', fmtWhen(cmd.createdAt)));
-    card.appendChild(top);
+let fb = null; // { auth, db, api... }
 
-    card.appendChild(el('p', 'cmd-text', cmd.text));
+/* ---------- أدوات ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const isAdmin = () => state.mode === 'demo' || (state.user && state.user.email === ADMIN_EMAIL);
+const director = (id) => DIRECTORS.find(d => d.id === id) || DIRECTORS[0];
+const agentById = (id) => state.agents.find(a => a.id === id);
 
-    const meta = el('div', 'cmd-meta');
-    const person = Store.PEOPLE[cmd.assignee] || Store.PEOPLE.adam;
-    const av = el('span', 'avatar ' + cmd.assignee, person.short);
-    meta.appendChild(av);
-    meta.appendChild(el('span', null, 'لـ ' + person.name));
-    card.appendChild(meta);
+const PALETTE = ['#2563eb', '#7c3aed', '#0ea5e9', '#0f766e', '#b45309', '#be185d', '#4338ca', '#15803d'];
+const colorFor = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 997; return PALETTE[h % PALETTE.length]; };
+const initialOf = (n) => (n || '؟').trim().charAt(0);
+const ar2 = (x) => String(x).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 
-    const updates = el('div', 'updates');
-    cmd.updates.forEach(u => updates.appendChild(updateRow(u)));
-    cmd.log.filter(l => l.action === 'status').forEach(l => {
-      const who = Store.PEOPLE[l.by] ? Store.PEOPLE[l.by].name : l.by;
-      const sys = el('div', 'sys', `${who} غيّر الحالة: ${l.detail} · ${fmtWhen(l.at)}`);
-      updates.appendChild(sys);
-    });
-    card.appendChild(updates);
+function fmtTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  const t = d.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' });
+  if (sameDay) return 'اليوم ' + t;
+  if (d.toDateString() === y.toDateString()) return 'أمس ' + t;
+  return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }) + ' ' + t;
+}
 
-    const actions = el('div', 'cmd-actions');
-    const addBtn = el('button', 'mini', 'إضافة تحديث');
-    addBtn.dataset.action = 'toggle-update';
-    actions.appendChild(addBtn);
-    card.appendChild(actions);
+/* ---------- الساعة والتاريخ ---------- */
+function tickClock() {
+  const now = new Date();
+  const d = $('#dateLine'), c = $('#clockLine');
+  if (d) d.textContent = now.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' });
+  if (c) c.textContent = now.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' });
+}
 
-    const form = el('div', 'update-form');
-    const ta = el('textarea');
-    ta.rows = 2;
-    ta.placeholder = 'إيه اللي اتعمل؟';
-    const row = el('div', 'row');
-    const send = el('button', 'btn primary', 'حفظ');
-    send.dataset.action = 'save-update';
-    row.appendChild(send);
-    form.appendChild(ta);
-    form.appendChild(row);
-    card.appendChild(form);
-
-    return card;
-  }
-
-  function updateRow(u) {
-    const wrap = el('div', 'update');
-    const person = Store.PEOPLE[u.by] || { name: u.by, short: '؟' };
-    wrap.appendChild(el('span', 'avatar ' + u.by, person.short));
-    const body = el('div', 'update-body');
-    const head = el('div', 'update-head');
-    head.appendChild(el('b', null, person.name));
-    head.appendChild(el('span', null, '· ' + fmtWhen(u.at)));
-    body.appendChild(head);
-    body.appendChild(el('div', 'update-text', u.text));
-    wrap.appendChild(body);
-    return wrap;
-  }
-
-  $('#commandForm').addEventListener('submit', e => {
-    e.preventDefault();
-    const ta = $('#commandText');
-    const text = ta.value.trim();
-    if (!text) { ta.focus(); return; }
-    const cmd = Store.addCommand(text, $('#commandAssignee').value, 'islam');
-    ta.value = '';
-    filter = 'all';
-    document.querySelectorAll('#filters .chip').forEach(c => c.classList.toggle('active', c.dataset.filter === 'all'));
-    renderCommands();
-    toast('الأمر اتسجل — ' + Store.STATUS[cmd.status].label);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+/* ---------- Firebase ---------- */
+async function initFirebase() {
+  const [appMod, authMod, fsMod] = await Promise.all([
+    import('https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js'),
+    import('https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js'),
+    import('https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js')
+  ]);
+  const app = appMod.initializeApp(firebaseConfig);
+  const auth = authMod.getAuth(app);
+  const db = fsMod.initializeFirestore(app, {
+    localCache: fsMod.persistentLocalCache({ tabManager: fsMod.persistentMultipleTabManager() })
   });
+  fb = { app, auth, db, authMod, fsMod };
+  return fb;
+}
 
-  $('#filters').addEventListener('click', e => {
-    const btn = e.target.closest('.chip');
-    if (!btn) return;
-    filter = btn.dataset.filter;
-    document.querySelectorAll('#filters .chip').forEach(c => c.classList.toggle('active', c === btn));
-    renderCommands();
-  });
+/* ---------- مخزن محلي (احتياطي / عرض) ---------- */
+const LS = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('sharika:' + k)) ?? d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('sharika:' + k, JSON.stringify(v)); } catch (e) {} }
+};
 
-  $('#commandList').addEventListener('click', e => {
-    const card = e.target.closest('.cmd');
-    if (!card) return;
-    const id = card.dataset.id;
-    const action = e.target.closest('[data-action]')?.dataset.action;
+function localLoad() {
+  state.agents = LS.get('agents', DEFAULT_AGENTS.slice());
+  state.cards = LS.get('cards', []);
+  state.chat = LS.get('chat', []);
+}
+function localSave() {
+  LS.set('agents', state.agents); LS.set('cards', state.cards); LS.set('chat', state.chat);
+}
 
-    if (action === 'status') { openStatusSheet(id); return; }
+/* ---------- عمليات البيانات ---------- */
+async function loadCloud() {
+  const { fsMod, db } = fb;
+  const { collection, onSnapshot, query, orderBy } = fsMod;
 
-    if (action === 'toggle-update') {
-      const form = card.querySelector('.update-form');
-      form.classList.toggle('open');
-      if (form.classList.contains('open')) form.querySelector('textarea').focus();
-      return;
+  onSnapshot(query(collection(db, 'agents')), snap => {
+    const list = [];
+    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+    if (list.length) {
+      state.agents = list.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+    } else {
+      state.agents = DEFAULT_AGENTS.slice();
+      seedAgents();
     }
+    render();
+  }, err => console.warn('agents', err));
 
-    if (action === 'save-update') {
-      const form = card.querySelector('.update-form');
-      const ta = form.querySelector('textarea');
-      if (!ta.value.trim()) { ta.focus(); return; }
-      Store.addUpdate(id, ta.value, 'islam');
-      renderCommands();
-      toast('التحديث اتسجل');
-    }
-  });
+  onSnapshot(query(collection(db, 'cards'), orderBy('createdAt', 'desc')), snap => {
+    const list = [];
+    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+    state.cards = list;
+    render();
+  }, err => console.warn('cards', err));
 
-  /* ---------------- status sheet ---------------- */
-  function openStatusSheet(id) {
-    statusTargetId = id;
-    const cmd = Store.commands().find(c => c.id === id);
-    const opts = $('#statusOptions');
-    opts.innerHTML = '';
-    Object.entries(Store.STATUS).forEach(([key, s]) => {
-      const b = el('button', key === cmd.status ? 'current' : '');
-      const left = el('span', 'status ' + s.cls, s.label);
-      b.appendChild(left);
-      if (key === cmd.status) b.appendChild(el('span', null, '✓'));
-      b.addEventListener('click', () => {
-        Store.setStatus(id, key, 'islam');
-        closeSheet();
-        renderCommands();
-        toast('الحالة بقت: ' + s.label);
-      });
-      opts.appendChild(b);
-    });
-    $('#statusSheet').hidden = false;
-  }
-  function closeSheet() { $('#statusSheet').hidden = true; statusTargetId = null; }
-  $('#statusCancel').addEventListener('click', closeSheet);
-  $('#statusSheet').addEventListener('click', e => { if (e.target.id === 'statusSheet') closeSheet(); });
-
-  /* ---------------- chat ---------------- */
-  function renderChat() {
-    const list = $('#chatList');
-    list.innerHTML = '';
-    const msgs = Store.messages();
-    $('#chatEmpty').hidden = msgs.length > 0;
-    let lastDay = null;
-    msgs.forEach(m => {
-      const k = dayKey(m.at);
-      if (k !== lastDay) {
-        list.appendChild(el('div', 'daysep', fmtDay(m.at)));
-        lastDay = k;
-      }
-      const wrap = el('div', 'msg ' + (m.from === 'islam' ? 'mine' : m.from));
-      if (m.from !== 'islam') {
-        const who = Store.PEOPLE[m.from]?.name || m.from;
-        wrap.appendChild(el('div', 'who', who));
-      }
-      wrap.appendChild(el('div', 'bubble', m.text));
-      wrap.appendChild(el('div', 'stamp', fmtTime(m.at)));
-      list.appendChild(wrap);
-    });
-    const scroller = $('#chatScroll');
-    scroller.scrollTop = scroller.scrollHeight;
-  }
-
-  $('#chatForm').addEventListener('submit', e => {
-    e.preventDefault();
-    const ta = $('#chatText');
-    if (!ta.value.trim()) { ta.focus(); return; }
-    Store.addMessage(ta.value, 'islam');
-    ta.value = '';
-    ta.style.height = 'auto';
+  onSnapshot(query(collection(db, 'chat'), orderBy('at', 'asc')), snap => {
+    const list = [];
+    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+    state.chat = list;
     renderChat();
-  });
+  }, err => console.warn('chat', err));
+}
 
-  $('#chatText').addEventListener('input', e => {
-    const ta = e.target;
-    ta.style.height = 'auto';
-    ta.style.height = Math.min(ta.scrollHeight, 120) + 'px';
-  });
+async function seedAgents() {
+  if (!isAdmin() || !fb) return;
+  const { fsMod, db } = fb;
+  const { doc, writeBatch } = fsMod;
+  try {
+    const batch = writeBatch(db);
+    DEFAULT_AGENTS.forEach((a, i) => batch.set(doc(db, 'agents', a.id), { ...a, order: i, createdAt: Date.now() }));
+    await batch.commit();
+  } catch (e) { console.warn('seed', e); }
+}
 
-  $('#chatText').addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-      e.preventDefault();
-      $('#chatForm').requestSubmit();
+async function addCard(agentId, text) {
+  const agent = agentById(agentId);
+  const card = {
+    agentId, agentName: agent ? agent.name : '', directorId: agent ? agent.directorId : '',
+    order: text, status: 'new', agentNote: '', reviewNote: '',
+    createdAt: Date.now(), updatedAt: Date.now(), createdBy: state.user ? state.user.email : 'demo'
+  };
+  if (state.mode === 'cloud' && fb) {
+    const { fsMod, db } = fb;
+    await fsMod.addDoc(fsMod.collection(db, 'cards'), card);
+  } else {
+    state.cards.unshift({ id: uid(), ...card }); localSave(); render();
+  }
+  closeSheet();
+}
+
+async function patchCard(id, patch) {
+  if (state.mode === 'cloud' && fb) {
+    const { fsMod, db } = fb;
+    await fsMod.updateDoc(fsMod.doc(db, 'cards', id), { ...patch, updatedAt: Date.now(), updatedBy: state.user ? state.user.email : 'demo' });
+  } else {
+    const c = state.cards.find(x => x.id === id);
+    if (c) { Object.assign(c, patch, { updatedAt: Date.now() }); localSave(); render(); }
+  }
+}
+
+async function addAgent(directorId, name, role) {
+  const a = { id: 'ag' + uid(), directorId, name, role, order: 999, createdAt: Date.now() };
+  if (state.mode === 'cloud' && fb) {
+    const { fsMod, db } = fb;
+    await fsMod.setDoc(fsMod.doc(db, 'agents', a.id), a);
+  } else {
+    state.agents.push(a); localSave(); render();
+  }
+  closeSheet();
+}
+
+async function sendChat(text) {
+  const msg = { text, from: state.user ? state.user.email : 'demo', name: isAdmin() ? 'إسلام' : (state.user ? state.user.email.split('@')[0] : 'أنا'), at: Date.now() };
+  if (state.mode === 'cloud' && fb) {
+    const { fsMod, db } = fb;
+    await fsMod.addDoc(fsMod.collection(db, 'chat'), msg);
+  } else {
+    state.chat.push({ id: uid(), ...msg }); localSave(); renderChat();
+  }
+}
+
+/* ---------- الرسم ---------- */
+function setSubtitle(t) { const el = $('#subtitle'); if (el) el.textContent = t; }
+
+function render() {
+  if (!state.loaded) return;
+  const main = $('#main');
+  if (!main) return;
+  const r = state.route;
+  $$('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === (r.name === 'orders' ? 'orders' : r.name === 'status' ? 'status' : 'home')));
+
+  if (r.name === 'home') renderHome(main);
+  else if (r.name === 'director') renderDirector(main, r.params.id);
+  else if (r.name === 'agent') renderAgent(main, r.params.id);
+  else if (r.name === 'card') renderCard(main, r.params.id);
+  else if (r.name === 'orders') renderOrders(main);
+  else if (r.name === 'status') renderStatus(main);
+  else renderHome(main);
+}
+
+function directorStats(did) {
+  const agents = state.agents.filter(a => a.directorId === did);
+  const cards = state.cards.filter(c => c.directorId === did);
+  const open = cards.filter(c => c.status === 'new' || c.status === 'working').length;
+  const review = cards.filter(c => c.status === 'fix').length;
+  return { agents, cards, open, review };
+}
+
+function renderHome(main) {
+  setSubtitle('الرئيسية');
+  main.innerHTML = `
+    <div class="page-head"><div><h1 class="page-title">المديرين</h1><div class="page-sub">اختار المدير عشان تشوف وكلاءه وكروته</div></div></div>
+    <div id="dirList"></div>`;
+  const wrap = $('#dirList');
+  DIRECTORS.forEach(d => {
+    const s = directorStats(d.id);
+    const openN = s.cards.filter(c => c.status === 'new' || c.status === 'working').length;
+    const chip = s.review ? `<span class="chip fix"><i></i>${ar2(s.review)} للمراجعة</span>`
+      : openN ? `<span class="chip working"><i></i>${ar2(openN)} شغال</span>`
+      : `<span class="chip idle"><i></i>${ar2(s.agents.length)} وكيل</span>`;
+    const el = document.createElement('a');
+    el.className = 'card'; el.href = `#/d/${d.id}`;
+    el.innerHTML = `
+      <div class="avatar" style="background:${d.color}">${esc(d.name.trim().slice(0,2))}<span class="dot" style="background:${s.agents.length ? '#22c55e' : '#cbd5e1'}"></span></div>
+      <div class="card-body">
+        <div class="card-name">${esc(d.name)}</div>
+        <div class="card-role">${esc(d.role)}</div>
+      </div>
+      <div class="card-meta">${chip}<span class="chev"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></span></div>`;
+    wrap.appendChild(el);
+  });
+}
+
+function renderDirector(main, did) {
+  const d = director(did);
+  setSubtitle('وكلاء ' + d.name);
+  const agents = state.agents.filter(a => a.directorId === did);
+  main.innerHTML = `
+    <div class="page-head"><div><h1 class="page-title">وكلاء ${esc(d.name)}</h1><div class="page-sub">${ar2(agents.length)} وكيل</div></div></div>
+    <div id="agList"></div>
+    ${isAdmin() ? `<button class="add-btn" id="addAgentBtn">+ إضافة وكيل</button>` : ''}`;
+  const wrap = $('#agList');
+  if (!agents.length) {
+    wrap.innerHTML = `<div class="empty"><b>المساحة فاضية</b>لسه مفيش وكلاء هنا. ضيف وكيل وابدأ.</div>`;
+  }
+  agents.forEach(a => {
+    const cards = state.cards.filter(c => c.agentId === a.id);
+    const review = cards.filter(c => c.status === 'fix').length;
+    const openN = cards.filter(c => c.status === 'new' || c.status === 'working').length;
+    const chip = review ? `<span class="chip fix"><i></i>محتاج مراجعة</span>`
+      : openN ? `<span class="chip working"><i></i>شغال</span>`
+      : cards.length ? `<span class="chip done"><i></i>تمام</span>`
+      : `<span class="chip idle"><i></i>فاضي</span>`;
+    const el = document.createElement('a');
+    el.className = 'card'; el.href = `#/a/${a.id}`;
+    el.innerHTML = `
+      <div class="avatar" style="background:${colorFor(a.name)}">${esc(initialOf(a.name))}<span class="dot" style="background:${openN ? '#f59e0b' : review ? '#ef4444' : '#22c55e'}"></span></div>
+      <div class="card-body">
+        <div class="card-name">${esc(a.name)}</div>
+        <div class="card-role">${esc(a.role || '')}</div>
+      </div>
+      <div class="card-meta">${chip}<span class="chev"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></span></div>`;
+    wrap.appendChild(el);
+  });
+  const btn = $('#addAgentBtn');
+  if (btn) btn.onclick = () => openAddAgent(did);
+}
+
+function cardItem(c, showAgent) {
+  const st = ST[c.status] || ST.new;
+  return `<div class="oc" data-card="${esc(c.id)}">
+    <div class="oc-top">
+      <span class="oc-time">${fmtTime(c.createdAt)}</span>
+      <span class="chip ${st.cls}"><i></i>${st.label}</span>
+    </div>
+    <p class="oc-text">${esc(c.order)}</p>
+    ${showAgent && c.agentName ? `<div class="oc-agent">${esc(c.agentName)}</div>` : ''}
+    ${c.agentNote ? `<div class="oc-note">${esc(c.agentNote)}</div>` : ''}
+    ${c.reviewNote ? `<div class="oc-note bad">${esc(c.reviewNote)}</div>` : ''}
+  </div>`;
+}
+
+function renderAgent(main, aid) {
+  const a = agentById(aid);
+  if (!a) { main.innerHTML = '<div class="empty">الوكيل مش موجود</div>'; return; }
+  setSubtitle(a.name);
+  const cards = state.cards.filter(c => c.agentId === aid);
+  main.innerHTML = `
+    <div class="page-head"><div><h1 class="page-title">كروت ${esc(a.name)}</h1><div class="page-sub">${esc(a.role || '')} · ${director(a.directorId).name}</div></div></div>
+    <div id="cardsList">${cards.length ? cards.map(c => cardItem(c, false)).join('') : `<div class="empty"><b>المساحة فاضية</b>ضيف كارت واكتب فيه الأمر.</div>`}</div>
+    ${isAdmin() ? `<button class="add-btn" id="addCardBtn">+ إضافة كارت</button>` : ''}`;
+  $$('#cardsList .oc').forEach(el => el.onclick = () => location.hash = '#/c/' + el.dataset.card);
+  const btn = $('#addCardBtn');
+  if (btn) btn.onclick = () => openAddCard(aid);
+}
+
+function renderCard(main, cid) {
+  const c = state.cards.find(x => x.id === cid);
+  if (!c) { main.innerHTML = '<div class="empty">الكارت مش موجود</div>'; return; }
+  const st = ST[c.status] || ST.new;
+  setSubtitle('مراجعة الشغل');
+  const canReview = isAdmin() && c.status !== 'new';
+  main.innerHTML = `
+    <div class="page-head"><div><h1 class="page-title">مراجعة الشغل</h1><div class="page-sub">${esc(c.agentName || '')} · ${esc(director(c.directorId).name)}</div></div>
+      <span class="chip ${st.cls}"><i></i>${st.label}</span></div>
+
+    <div class="oc" style="margin-bottom:12px">
+      <div class="oc-top"><span class="oc-time">الأمر · ${fmtTime(c.createdAt)}</span></div>
+      <p class="oc-text">${esc(c.order)}</p>
+    </div>
+
+    <div class="oc">
+      <div class="oc-top"><span class="oc-time">اللي اتعمل</span></div>
+      <p class="oc-text">${esc(c.agentNote || 'لسه الوكيل مكتبش حاجة')}</p>
+      ${c.reviewNote ? `<div class="oc-note bad">${esc(c.reviewNote)}</div>` : ''}
+      <div class="oc-actions">
+        ${c.status === 'new' || c.status === 'fix' ? `<button class="btn soft" id="markDone">علّم «تم التنفيذ»</button>` : ''}
+        ${canReview && c.status === 'done' ? `<button class="btn green" id="approve">تم</button><button class="btn red" id="needsFix">محتاج مراجعة</button>` : ''}
+      </div>
+    </div>`;
+
+  const md = $('#markDone');
+  if (md) md.onclick = () => patchCard(c.id, { status: 'done', agentNote: c.agentNote || 'تم التنفيذ' });
+  const ap = $('#approve');
+  if (ap) ap.onclick = () => patchCard(c.id, { status: 'done', reviewed: true });
+  const nf = $('#needsFix');
+  if (nf) nf.onclick = () => openNeedsFix(c);
+}
+
+function renderOrders(main) {
+  setSubtitle('الطلبات');
+  const f = state.filter;
+  const list = state.cards.filter(c => f === 'all' ? true : c.status === f);
+  const chips = [['all', 'الكل'], ['new', 'جديد'], ['working', 'شغال'], ['done', 'تم التنفيذ'], ['fix', 'محتاج مراجعة']];
+  main.innerHTML = `
+    <div class="page-head"><div><h1 class="page-title">الطلبات</h1><div class="page-sub">${ar2(state.cards.length)} كارت في الشركة</div></div></div>
+    <div class="filters">${chips.map(([k, l]) => `<button class="filter ${f === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
+    <div id="ordList">${list.length ? list.map(c => cardItem(c, true)).join('') : `<div class="empty"><b>مفيش حاجة هنا</b>جرّب فلتر تاني.</div>`}</div>`;
+  $$('.filter').forEach(b => b.onclick = () => { state.filter = b.dataset.f; render(); });
+  $$('#ordList .oc').forEach(el => el.onclick = () => location.hash = '#/c/' + el.dataset.card);
+}
+
+function renderStatus(main) {
+  setSubtitle('الحالة');
+  const total = state.cards.length;
+  const review = state.cards.filter(c => c.status === 'fix').length;
+  const openN = state.cards.filter(c => c.status === 'new' || c.status === 'working').length;
+  const doneN = state.cards.filter(c => c.status === 'done').length;
+  main.innerHTML = `
+    <div class="page-head"><div><h1 class="page-title">الحالة</h1><div class="page-sub">${state.mode === 'cloud' ? 'متزامن مع Firebase' : 'وضع العرض التجريبي'}</div></div></div>
+    <div class="stat-grid">
+      <div class="stat"><b>${ar2(total)}</b><span>إجمالي الكروت</span></div>
+      <div class="stat"><b>${ar2(openN)}</b><span>شغال دلوقتي</span></div>
+      <div class="stat"><b>${ar2(doneN)}</b><span>تم التنفيذ</span></div>
+      <div class="stat"><b>${ar2(review)}</b><span>محتاج مراجعة</span></div>
+    </div>
+    <div class="section-title">المديرين</div>
+    <div id="stDirs"></div>
+    <div class="section-title">الحساب</div>
+    <div class="row-line"><span>${esc(state.user ? state.user.email : 'وضع العرض')}</span><span class="muted">${isAdmin() ? 'أدمن' : 'مشاهد'}</span></div>
+    <button class="btn danger" id="logoutBtn" style="margin-top:12px">تسجيل خروج</button>
+    <div style="height:14px"></div>`;
+  const wrap = $('#stDirs');
+  DIRECTORS.forEach(d => {
+    const s = directorStats(d.id);
+    const el = document.createElement('div');
+    el.className = 'row-line';
+    el.innerHTML = `<span><b>${esc(d.name)}</b> <span class="muted">· ${ar2(s.agents.length)} وكيل</span></span>
+      <span class="muted">${ar2(s.cards.length)} كارت · ${ar2(s.review)} مراجعة</span>`;
+    wrap.appendChild(el);
+  });
+  const lo = $('#logoutBtn');
+  if (lo) lo.onclick = doLogout;
+}
+
+/* ---------- الشيت ---------- */
+function openSheet(title, html) {
+  $('#sheetTitle').textContent = title;
+  $('#sheetBody').innerHTML = html;
+  $('#sheetWrap').classList.remove('hidden');
+}
+function closeSheet() { $('#sheetWrap').classList.add('hidden'); $('#sheetBody').innerHTML = ''; }
+
+function openAddCard(agentId) {
+  openSheet('كارت جديد', `
+    <textarea id="cardText" placeholder="اكتب الأمر هنا…"></textarea>
+    <button class="btn primary" id="saveCard">احفظ الكارت</button>`);
+  $('#saveCard').onclick = () => {
+    const t = $('#cardText').value.trim();
+    if (!t) return;
+    addCard(agentId, t);
+  };
+}
+
+function openAddAgent(did) {
+  openSheet('وكيل جديد', `
+    <label class="fld"><span>الاسم</span><input id="agName" placeholder="اسم الوكيل"></label>
+    <label class="fld"><span>الشغل</span><input id="agRole" placeholder="مثال: المقالات"></label>
+    <button class="btn primary" id="saveAgent">احفظ الوكيل</button>`);
+  $('#saveAgent').onclick = () => {
+    const n = $('#agName').value.trim(), r = $('#agRole').value.trim();
+    if (!n) return;
+    addAgent(did, n, r);
+  };
+}
+
+function openNeedsFix(card) {
+  openSheet('محتاج مراجعة', `
+    <textarea id="fixText" placeholder="اكتب الغلط اللي محتاج يتصلح…"></textarea>
+    <button class="btn red" id="sendFix">ابعت للوكيل</button>`);
+  $('#sendFix').onclick = () => {
+    const t = $('#fixText').value.trim();
+    if (!t) return;
+    patchCard(card.id, { status: 'fix', reviewNote: t, reviewed: false });
+    closeSheet();
+  };
+}
+
+function openChat() {
+  openSheet('الشات', `
+    <div class="chat-list" id="chatList"></div>
+    <div class="chat-input">
+      <input id="chatInput" placeholder="اكتب رسالة…">
+      <button class="chat-send" id="chatSend"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></button>
+    </div>`);
+  renderChat();
+  $('#chatSend').onclick = () => {
+    const v = $('#chatInput').value.trim();
+    if (!v) return;
+    $('#chatInput').value = '';
+    sendChat(v);
+  };
+  $('#chatInput').onkeydown = (e) => { if (e.key === 'Enter') $('#chatSend').click(); };
+}
+
+function renderChat() {
+  const el = $('#chatList');
+  if (!el) return;
+  el.innerHTML = state.chat.length ? state.chat.map(m => `
+    <div class="msg ${m.from === (state.user ? state.user.email : 'demo') ? 'me' : 'them'}">
+      <span class="who">${esc(m.name || '')}</span>${esc(m.text)}
+    </div>`).join('') : '<div class="empty" style="padding:18px">مفيش رسايل لسه</div>';
+  el.scrollTop = el.scrollHeight;
+}
+
+/* ---------- الدخول ---------- */
+function authErrorText(code) {
+  const map = {
+    'auth/invalid-email': 'الإيميل مش صح.',
+    'auth/user-not-found': 'مفيش حساب بالإيميل ده. اعمل حساب جديد.',
+    'auth/wrong-password': 'كلمة السر غلط.',
+    'auth/invalid-credential': 'الإيميل أو كلمة السر غلط.',
+    'auth/too-many-requests': 'محاولات كتير. استنى شوية وجرّب تاني.',
+    'auth/email-already-in-use': 'فيه حساب بالإيميل ده بالفعل — سجّل دخول.',
+    'auth/weak-password': 'كلمة السر قصيرة (٦ حروف على الأقل).',
+    'auth/network-request-failed': 'مفيش نت. جرّب تاني.',
+    'auth/operation-not-allowed': 'الدخول بالإيميل مش مفعّل في Firebase لسه.',
+    'auth/popup-blocked': 'المتصفح منع نافذة جوجل. جرّب بالإيميل.',
+    'auth/unauthorized-domain': 'الدومين ده مش مسموح في Firebase Auth.'
+  };
+  return map[code] || ('حصل خطأ: ' + code);
+}
+
+function showLoginError(msg) {
+  const el = $('#loginErr');
+  el.textContent = msg; el.classList.remove('hidden');
+}
+
+async function doEmailLogin() {
+  const email = $('#email').value.trim().toLowerCase();
+  const pass = $('#pass').value;
+  const btn = $('#loginBtn');
+  if (!email || !pass) return;
+  btn.disabled = true; btn.textContent = 'لحظة…';
+  $('#loginErr').classList.add('hidden');
+  try {
+    const { auth, authMod } = fb;
+    try {
+      await authMod.signInWithEmailAndPassword(auth, email, pass);
+    } catch (e) {
+      if ((e.code === 'auth/user-not-found' || e.code === 'auth/invalid-credential' || e.code === 'auth/invalid-login-credentials') && email === ADMIN_EMAIL) {
+        await authMod.createUserWithEmailAndPassword(auth, email, pass);
+      } else throw e;
+    }
+  } catch (e) {
+    showLoginError(authErrorText(e.code || e.message));
+  } finally {
+    btn.disabled = false; btn.textContent = 'دخول';
+  }
+}
+
+async function doGoogleLogin() {
+  try {
+    const { auth, authMod } = fb;
+    const provider = new authMod.GoogleAuthProvider();
+    await authMod.signInWithPopup(auth, provider);
+  } catch (e) {
+    showLoginError(authErrorText(e.code || e.message));
+  }
+}
+
+async function doLogout() {
+  try { if (fb) await fb.authMod.signOut(fb.auth); } catch (e) {}
+  location.reload();
+}
+
+/* ---------- الراوتر ---------- */
+function parseHash() {
+  const h = location.hash.replace(/^#\/?/, '');
+  const parts = h.split('/').filter(Boolean);
+  if (!parts.length) return { name: 'home', params: {} };
+  if (parts[0] === 'd') return { name: 'director', params: { id: parts[1] } };
+  if (parts[0] === 'a') return { name: 'agent', params: { id: parts[1] } };
+  if (parts[0] === 'c') return { name: 'card', params: { id: parts[1] } };
+  if (parts[0] === 'orders') return { name: 'orders', params: {} };
+  if (parts[0] === 'status') return { name: 'status', params: {} };
+  return { name: 'home', params: {} };
+}
+
+function onRoute() {
+  state.route = parseHash();
+  render();
+  window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+}
+
+/* ---------- التحديث ---------- */
+async function checkUpdate() {
+  try {
+    const res = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return;
+    const info = await res.json();
+    const cur = window.APP_VERSION || '0.0.0';
+    if (cmpVersion(info.version, cur) > 0) {
+      $('#updateText').textContent = 'فيه تحديث جديد — نسخة ' + info.version;
+      $('#updateBtn').href = info.apk || '#';
+      $('#updateBtn').onclick = (ev) => {
+        const cap = window.Capacitor;
+        if (cap && cap.isNativePlatform && cap.isNativePlatform()) { ev.preventDefault(); window.open(info.apk, '_system'); }
+      };
+      $('#updateBar').classList.remove('hidden');
+    }
+  } catch (e) {}
+}
+function cmpVersion(a, b) {
+  const pa = String(a || '0').split('.').map(Number), pb = String(b || '0').split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] || 0, y = pb[i] || 0;
+    if (x !== y) return x > y ? 1 : -1;
+  }
+  return 0;
+}
+
+/* ---------- التشغيل ---------- */
+function hideSplash() {
+  const s = $('#splash');
+  if (s && !s.classList.contains('out')) { s.classList.add('out'); setTimeout(() => s.remove(), 600); }
+}
+
+async function boot() {
+  tickClock(); setInterval(tickClock, 15000);
+  window.addEventListener('hashchange', onRoute);
+
+  const params = new URLSearchParams(location.search);
+  const demo = params.get('demo') === '1';
+
+  // سبلاش: ثانية على الأقل
+  const minSplash = new Promise(r => setTimeout(r, 1100));
+
+  if (demo) {
+    state.mode = 'demo';
+    state.user = { email: 'demo@sharika' };
+    state.agents = DEFAULT_AGENTS.slice();
+    state.cards = [
+      { id: 'd1', agentId: 'sara', agentName: 'سارة', directorId: 'adam', order: 'اكتب مقال عن أدوات الذكاء الاصطناعي للمدرسين', status: 'fix', agentNote: 'كتبت المقال (٩٠٠ كلمة) وجهزت صورة الغلاف.', reviewNote: 'العنوان طويل والصورة مش مناسبة', createdAt: Date.now() - 86400000, updatedAt: Date.now() },
+      { id: 'd2', agentId: 'sara', agentName: 'سارة', directorId: 'adam', order: 'نزّل ٣ مقالات الأسبوع الجاي، وابعتي العناوين قبل النشر.', status: 'working', agentNote: 'بدأت في ١٢ مقال، خلصت ٥.', createdAt: Date.now() - 7200000 },
+      { id: 'd3', agentId: 'karim', agentName: 'كريم', directorId: 'adam', order: 'جهّز خطة ٤ فيديوهات للشهر الجاي', status: 'new', agentNote: '', createdAt: Date.now() - 3600000 }
+    ];
+    state.loaded = true;
+    await minSplash;
+    $('#login').classList.add('hidden');
+    $('#app').classList.remove('hidden');
+    hideSplash();
+    onRoute(); checkUpdate();
+    $('#chatFab').onclick = openChat;
+    return;
+  }
+
+  try {
+    await initFirebase();
+  } catch (e) {
+    console.warn('firebase load failed', e);
+    state.mode = 'local';
+    localLoad();
+    state.loaded = true;
+    await minSplash;
+    $('#login').classList.add('hidden');
+    $('#app').classList.remove('hidden');
+    hideSplash();
+    onRoute();
+    return;
+  }
+
+  fb.authMod.onAuthStateChanged(fb.auth, async (user) => {
+    state.user = user;
+    if (user) {
+      state.mode = 'cloud';
+      state.loaded = true;
+      await minSplash;
+      $('#login').classList.add('hidden');
+      $('#app').classList.remove('hidden');
+      hideSplash();
+      loadCloud();
+      onRoute(); checkUpdate();
+      $('#chatFab').onclick = openChat;
+      if (user.email !== ADMIN_EMAIL) {
+        // مستخدم مش أدمن: قراءة فقط
+      }
+    } else {
+      state.loaded = false;
+      await minSplash;
+      hideSplash();
+      $('#app').classList.add('hidden');
+      $('#login').classList.remove('hidden');
+      const note = $('#loginNote');
+      note.innerHTML = 'الأدمن: <b>' + esc(ADMIN_EMAIL) + '</b> — لو أول مرة، اكتب كلمة سر جديدة وهيتعمل الحساب.';
     }
   });
 
-  /* ---------------- agents ---------------- */
-  const STATE_LABEL = { idle: 'جاهز', working: 'شغال', waiting: 'مستني', done: 'خلص' };
+  $('#loginForm').onsubmit = (e) => { e.preventDefault(); doEmailLogin(); };
+  $('#googleBtn').onclick = doGoogleLogin;
+  $('#sheetWrap').onclick = (e) => { if (e.target.dataset.close) closeSheet(); };
+  $('#chatFab').onclick = openChat;
 
-  function renderAgents() {
-    const agents = Store.agents();
-    const directors = agents.filter(a => a.kind === 'director');
-    const company = agents.filter(a => a.kind !== 'director');
+  // شبكة أمان: لو الحاجة اتأخرت أكتر من ٤ ثواني
+  setTimeout(hideSplash, 4000);
+}
 
-    const dWrap = $('#directorList');
-    dWrap.innerHTML = '';
-    directors.forEach(a => {
-      const card = el('article', 'director');
-      const top = el('div', 'top');
-      top.appendChild(el('span', 'avatar big ' + a.id, Store.PEOPLE[a.id]?.short || a.name[0]));
-      const nameWrap = el('div');
-      nameWrap.appendChild(el('h3', null, a.name));
-      nameWrap.appendChild(el('div', 'role', a.role));
-      top.appendChild(nameWrap);
-      card.appendChild(top);
-      card.appendChild(el('p', 'note', a.note || 'مفيش تحديث لسه.'));
-      const foot = el('div', 'foot');
-      foot.appendChild(el('span', 'state ' + (a.status || 'idle'), STATE_LABEL[a.status] || 'جاهز'));
-      foot.appendChild(el('span', 'time', a.updatedAt ? fmtWhen(a.updatedAt) : '—'));
-      card.appendChild(foot);
-      dWrap.appendChild(card);
-    });
-
-    const aWrap = $('#agentList');
-    aWrap.innerHTML = '';
-    company.forEach(a => {
-      const row = el('div', 'agent');
-      row.appendChild(el('span', 'avatar ' + (a.kind === 'director' ? a.id : 'adam'), (a.name || '؟')[0]));
-      const info = el('div', 'info');
-      info.appendChild(el('div', 'name', a.name));
-      info.appendChild(el('div', 'job', a.note || a.role || ''));
-      row.appendChild(info);
-      row.appendChild(el('span', 'state ' + (a.status || 'idle'), STATE_LABEL[a.status] || 'جاهز'));
-      aWrap.appendChild(row);
-    });
-  }
-
-  /* ---------------- views ---------------- */
-  function show(view) {
-    activeView = view;
-    ['commands', 'chat', 'agents'].forEach(v => {
-      $('#view-' + v).hidden = v !== view;
-    });
-    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === view));
-    if (view === 'chat') renderChat();
-    if (view === 'agents') renderAgents();
-    window.scrollTo({ top: 0 });
-  }
-
-  $('#tabbar').addEventListener('click', e => {
-    const tab = e.target.closest('.tab');
-    if (tab) show(tab.dataset.view);
-  });
-
-  /* ---------------- sync badge ---------------- */
-  function renderSync() {
-    const badge = $('#syncBadge');
-    const online = Store.mode === 'firestore';
-    badge.classList.toggle('online', online);
-    $('#syncText').textContent = online ? 'متزامن' : 'محلي';
-    badge.title = online ? 'البيانات متزامنة مع Firebase' : 'البيانات على الجهاز ده لحد ما نربط Firebase';
-  }
-
-  /* ---------------- demo data (بس مع ?demo=1) ---------------- */
-  function seedDemo() {
-    if (Store.commands().length || Store.messages().length) return;
-    const now = Date.now();
-    const iso = ms => new Date(ms).toISOString();
-    const c1 = Store.addCommand('نزّل ٣ مقالات الأسبوع الجاي وابعتلي العناوين قبل النشر', 'adam');
-    Store.addUpdate(c1.id, 'كتبت العناوين التلاتة وجهزت الصور، محتاج موافقتك قبل النشر.', 'adam');
-    Store.setStatus(c1.id, 'waiting', 'adam');
-    const c2 = Store.addCommand('راجع صفحة الوكلاء على الموقع وقوللي فيه إيه ناقص', 'both');
-    Store.setStatus(c2.id, 'working', 'aser');
-    Store.addUpdate(c2.id, 'بمر على الصفحة وكتبت ملاحظتين: صورة ناقصة لوكيلين، وزرار مش شغال.', 'aser');
-    Store.addCommand('جهز خطة فيسبوك لشهر فبراير', 'aser');
-    Store.addMessage('الخطة وصلت للمراجعة، ابعتلي رأيك.', 'adam');
-    Store.addMessage('تمام، هراجعها بالليل وأرد عليك.', 'islam');
-    Store.addMessage('أنا خلصت مراجعة الصفحة، فاضل بس الصور.', 'aser');
-    Store.setAgent('adam', { status: 'working', note: 'شغال على مقالات الأسبوع الجاي.' });
-    Store.setAgent('aser', { status: 'working', note: 'بيراجع صفحة الوكلاء على الموقع.' });
-    Store.setAgent('sara', { status: 'working', note: '٣ مقالات قيد الكتابة.' });
-    void now; void iso;
-  }
-
-  /* ---------------- boot ---------------- */
-  const params = new URLSearchParams(location.search);
-  if (params.get('demo') === '1') {
-    seedDemo();
-    const banner = el('div', 'sys', 'وضع تجربة — البيانات دي أمثلة للعرض بس، وبتتمسح بتحديث الصفحة من غير ?demo=1');
-    banner.style.margin = '0 14px 10px';
-    $('#main').prepend(banner);
-  }
-
-  renderSync();
-  renderCommands();
-  renderAgents();
-  show('commands');
-
-  Store.subscribe(() => {
-    renderSync();
-    if (activeView === 'commands') renderCommands();
-    if (activeView === 'agents') renderAgents();
-  });
-
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
-    });
-  }
-})();
+boot();

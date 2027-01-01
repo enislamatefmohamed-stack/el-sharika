@@ -1,0 +1,96 @@
+name: build-apk
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: اقرأ النسخة وارفعها
+        id: ver
+        run: |
+          cur=$(jq -r .version version.json)
+          IFS=. read -r a b c <<< "$cur"
+          new="$a.$b.$((c+1))"
+          echo "version=$new" >> "$GITHUB_OUTPUT"
+          echo "code=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "النسخة الجديدة: $new"
+
+      - name: اكتب ملفات النسخة
+        run: |
+          v="${{ steps.ver.outputs.version }}"
+          jq --arg v "$v" '.version = $v' version.json > version.tmp && mv version.tmp version.json
+          printf 'window.APP_VERSION = "%s";\n' "$v" > version.js
+          cat version.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: جهّز الويب
+        run: |
+          npm install --no-audit --no-fund
+          node scripts/prepare-www.mjs
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: أضف منصة أندرويد
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: نسخة واسم التطبيق
+        run: |
+          cd android
+          sed -i 's/versionCode 1/versionCode ${{ steps.ver.outputs.code }}/' app/build.gradle
+          sed -i 's/versionName "1.0"/versionName "${{ steps.ver.outputs.version }}"/' app/build.gradle
+          grep -n "versionCode\|versionName" app/build.gradle
+
+      - name: ابنِ الـAPK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon -q
+
+      - name: سمّي الملف
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk el-sharika.apk && ls -lh el-sharika.apk
+
+      - name: انشر Release فيه الـAPK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: الشركة v${{ steps.ver.outputs.version }}
+          body: |
+            نسخة جديدة من تطبيق الشركة.
+            نزّل `el-sharika.apk` وثبّته على الموبايل.
+          files: el-sharika.apk
+          make_latest: true
+
+      - name: احفظ النسخة في المستودع
+        run: |
+          git config user.name "sharika-bot"
+          git config user.email "keranlab2@gmail.com"
+          git add version.json version.js
+          git commit -m "chore: النسخة ${{ steps.ver.outputs.version }} [skip ci]" || echo "مفيش تغيير"
+          git push

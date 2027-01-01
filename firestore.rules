@@ -1,0 +1,56 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    // الأدمن: إيميل إسلام فقط
+    function isAdmin() {
+      return signedIn() && request.auth.token.email == 'keranlab2@gmail.com';
+    }
+    // وكيل: إيميل الوكيل المسجّل في وثيقته
+    function isAgentOf(agentId) {
+      return signedIn() && request.auth.token.email == (get(/databases/$(database)/documents/agents/$(agentId)).data.email);
+    }
+
+    // الوكلاء: قراءة للجميع المسجلين، كتابة للأدمن فقط، مفيش حذف
+    match /agents/{agentId} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+
+    // الكروت: الأدمن يضيف ويعدّل، الوكيل يعدّل حالته هو بس، مفيش حذف
+    match /cards/{cardId} {
+      allow read: if signedIn();
+      allow create: if isAdmin();
+      allow update: if isAdmin() ||
+        (isAgentOf(resource.data.agentId) &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['status', 'agentNote', 'updatedAt', 'updatedBy']));
+      allow delete: if false;
+    }
+
+    // الشات: أي حد مسجل يقرأ ويكتب، مفيش تعديل ولا حذف
+    match /chat/{msgId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.text is string
+                    && request.resource.data.text.size() > 0
+                    && request.resource.data.text.size() <= 2000;
+      allow update, delete: if false;
+    }
+
+    // سجل التغييرات: قراءة للأدمن، كتابة للنظام، مفيش تعديل ولا حذف
+    match /audit/{entryId} {
+      allow read: if isAdmin();
+      allow create: if signedIn();
+      allow update, delete: if false;
+    }
+
+    // أي مسار تاني مقفول
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
