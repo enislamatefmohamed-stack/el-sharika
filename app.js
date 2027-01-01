@@ -532,16 +532,6 @@ async function doEmailLogin() {
   }
 }
 
-async function doGoogleLogin() {
-  try {
-    const { auth, authMod } = fb;
-    const provider = new authMod.GoogleAuthProvider();
-    await authMod.signInWithPopup(auth, provider);
-  } catch (e) {
-    showLoginError(authErrorText(e.code || e.message));
-  }
-}
-
 async function doLogout() {
   try { if (fb) await fb.authMod.signOut(fb.auth); } catch (e) {}
   location.reload();
@@ -665,12 +655,11 @@ async function boot() {
       $('#app').classList.add('hidden');
       $('#login').classList.remove('hidden');
       const note = $('#loginNote');
-      note.innerHTML = 'الأدمن: <b>' + esc(ADMIN_EMAIL) + '</b> — لو أول مرة، اكتب كلمة سر جديدة وهيتعمل الحساب.';
+      note.innerHTML = 'الحساب الأدمن: <b>' + esc(ADMIN_EMAIL) + '</b><br>أول مرة: اكتب الإيميل وكلمة سر من عندك (٦ حروف على الأقل) وهيتعمل الحساب على طول.';
     }
   });
 
   $('#loginForm').onsubmit = (e) => { e.preventDefault(); doEmailLogin(); };
-  $('#googleBtn').onclick = doGoogleLogin;
   $('#sheetWrap').onclick = (e) => { if (e.target.dataset.close) closeSheet(); };
   $('#chatFab').onclick = openChat;
 
