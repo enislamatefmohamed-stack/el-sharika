@@ -138,6 +138,7 @@ main{max-width:720px;margin:0 auto;padding:14px 14px 28px}
 
 /* ---------- chat ---------- */
 #view-chat{display:flex;flex-direction:column}
+#view-chat[hidden]{display:none}
 .chat-scroll{max-height:calc(100dvh - var(--nav-h) - 190px);overflow-y:auto;padding-bottom:8px}
 .chat-list{display:flex;flex-direction:column;gap:10px}
 .msg{max-width:82%;display:flex;flex-direction:column;gap:4px}
