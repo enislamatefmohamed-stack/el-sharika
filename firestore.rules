@@ -14,6 +14,10 @@ service cloud.firestore {
     function approved() {
       return isAdmin() || (signed() && exists(/databases/$(database)/documents/accounts/$(myId())));
     }
+    match /sections/{id} {
+      allow read, create, update: if approved();
+      allow delete: if false;
+    }
     match /agents/{a} {
       allow read, create, update: if approved();
       allow delete: if false;

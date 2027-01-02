@@ -69,6 +69,7 @@ const ACCOUNTS_SEED = [
 const state = {
   mode: 'cloud',        // cloud | local | demo
   user: null,
+  sections: [],
   agents: [],
   cards: [],
   accounts: [],
@@ -137,18 +138,26 @@ const LS = {
 };
 
 function localLoad() {
+  state.sections = LS.get('sections', []);
   state.agents = LS.get('agents', []);
   state.cards = LS.get('cards', []);
   state.chat = LS.get('chat', []);
 }
 function localSave() {
-  LS.set('agents', state.agents); LS.set('cards', state.cards); LS.set('chat', state.chat);
+  LS.set('sections', state.sections); LS.set('agents', state.agents); LS.set('cards', state.cards); LS.set('chat', state.chat);
 }
 
 /* ---------- عمليات البيانات ---------- */
 async function loadCloud() {
   const { fsMod, db } = fb;
   const { collection, onSnapshot, query, orderBy } = fsMod;
+
+  onSnapshot(query(collection(db, 'sections')), snap => {
+    const list = [];
+    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+    state.sections = list.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+    render();
+  }, err => console.warn('sections', err));
 
   onSnapshot(query(collection(db, 'agents')), snap => {
     const list = [];
@@ -201,11 +210,12 @@ async function touchAccount(email) {
   try { await fsMod.setDoc(fsMod.doc(db, 'accounts', local), { email, lastSeenAt: Date.now() }, { merge: true }); } catch (e) {}
 }
 
-async function addCard(agentId, text) {
+async function addCard(agentId, text, rules) {
   const agent = agentById(agentId);
   const card = {
     agentId, agentName: agent ? agent.name : '', directorId: agent ? agent.directorId : '',
-    order: text, status: 'new', agentNote: '', reviewNote: '',
+    sectionId: agent ? agent.sectionId : '',
+    order: text, rules: rules || '', status: 'new', agentNote: '', reviewNote: '',
     createdAt: Date.now(), updatedAt: Date.now(), createdBy: state.user ? state.user.email : 'demo'
   };
   if (state.mode === 'cloud' && fb) {
@@ -227,8 +237,28 @@ async function patchCard(id, patch) {
   }
 }
 
-async function addAgent(directorId, name, role, current) {
-  const a = { id: 'ag' + uid(), directorId, name, role, current: current || '', order: 999, createdAt: Date.now() };
+async function addSection(directorId, name) {
+  const sec = { id: 'sec' + uid(), directorId, name, order: 999, createdAt: Date.now() };
+  if (state.mode === 'cloud' && fb) {
+    const { fsMod, db } = fb;
+    await fsMod.setDoc(fsMod.doc(db, 'sections', sec.id), sec);
+  } else {
+    state.sections.push(sec); localSave(); render();
+  }
+  closeSheet();
+}
+
+async function addAgent(sectionId, data) {
+  const sec = state.sections.find(x => x.id === sectionId);
+  const a = {
+    id: 'ag' + uid(),
+    directorId: sec ? sec.directorId : '',
+    sectionId,
+    name: data.name, role: data.role || '', photo: data.photo || '',
+    driveEmail: data.driveEmail || '', loginEmail: data.loginEmail || '',
+    loginPassword: data.password || '',
+    order: 999, createdAt: Date.now()
+  };
   if (state.mode === 'cloud' && fb) {
     const { fsMod, db } = fb;
     await fsMod.setDoc(fsMod.doc(db, 'agents', a.id), a);
@@ -260,6 +290,7 @@ function render() {
 
   if (r.name === 'home') renderHome(main);
   else if (r.name === 'director') renderDirector(main, r.params.id);
+  else if (r.name === 'section') renderSection(main, r.params.id);
   else if (r.name === 'agent') renderAgent(main, r.params.id);
   else if (r.name === 'card') renderCard(main, r.params.id);
   else if (r.name === 'orders') renderOrders(main);
@@ -270,11 +301,12 @@ function render() {
 }
 
 function directorStats(did) {
+  const sections = state.sections.filter(x => x.directorId === did);
   const agents = state.agents.filter(a => a.directorId === did);
   const cards = state.cards.filter(c => c.directorId === did);
   const open = cards.filter(c => c.status === 'new' || c.status === 'working').length;
   const review = cards.filter(c => c.status === 'fix').length;
-  return { agents, cards, open, review };
+  return { sections, agents, cards, open, review };
 }
 
 function renderHome(main) {
@@ -304,16 +336,53 @@ function renderHome(main) {
 
 function renderDirector(main, did) {
   const d = director(did);
-  setSubtitle('وكلاء ' + d.name);
+  setSubtitle('أقسام ' + d.name);
+  const secs = state.sections.filter(x => x.directorId === did);
   const agents = state.agents.filter(a => a.directorId === did);
   main.innerHTML = `
-    <div class="page-head"><div><h1 class="page-title">وكلاء ${esc(d.name)}</h1><div class="page-sub">${ar2(agents.length)} وكيل</div></div></div>
-    <div id="agList"></div>
-    ${isAdmin() ? `<button class="add-btn" id="addAgentBtn">+ إضافة وكيل</button>` : ''}`;
-  const wrap = $('#agList');
-  if (!agents.length) {
-    wrap.innerHTML = `<div class="empty"><b>المساحة فاضية</b>لسه مفيش وكلاء هنا. ضيف وكيل وابدأ.</div>`;
+    <div class="page-head"><div><h1 class="page-title">أقسام ${esc(d.name)}</h1><div class="page-sub">${ar2(secs.length)} قسم · ${ar2(agents.length)} وكيل</div></div></div>
+    <div id="secList"></div>
+    ${isAdmin() ? `<button class="add-btn" id="addSecBtn">+ إنشاء قسم</button>` : ''}`;
+  const wrap = $('#secList');
+  if (!secs.length) {
+    wrap.innerHTML = `<div class="empty"><b>مفيش أقسام</b>ابدأ بـ«إنشاء قسم»، وبعدها تضيف جواه الوكلاء.</div>`;
   }
+  secs.forEach(sec => {
+    const secAgents = state.agents.filter(a => a.sectionId === sec.id);
+    const cards = state.cards.filter(c => c.sectionId === sec.id);
+    const review = cards.filter(c => c.status === 'fix').length;
+    const chip = review ? `<span class="chip fix"><i></i>${ar2(review)} للمراجعة</span>`
+      : secAgents.length ? `<span class="chip idle"><i></i>${ar2(secAgents.length)} وكيل</span>`
+      : `<span class="chip working"><i></i>فاضي</span>`;
+    const el = document.createElement('a');
+    el.className = 'card'; el.href = `#/s/${sec.id}`;
+    el.innerHTML = `
+      <div class="avatar" style="background:${d.color}">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      </div>
+      <div class="card-body">
+        <div class="card-name">${esc(sec.name)}</div>
+        <div class="card-role">${ar2(secAgents.length)} وكيل · ${ar2(cards.length)} كارت</div>
+      </div>
+      <div class="card-meta">${chip}<span class="chev"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></span></div>`;
+    wrap.appendChild(el);
+  });
+  const b = $('#addSecBtn');
+  if (b) b.onclick = () => openNewSection(did);
+}
+
+function renderSection(main, sid) {
+  const sec = state.sections.find(x => x.id === sid);
+  if (!sec) { main.innerHTML = '<div class="empty">القسم مش موجود</div>'; return; }
+  const d = director(sec.directorId);
+  setSubtitle(sec.name);
+  const agents = state.agents.filter(a => a.sectionId === sid);
+  main.innerHTML = `
+    <div class="page-head"><div><h1 class="page-title">${esc(sec.name)}</h1><div class="page-sub">${esc(d.name)} · ${ar2(agents.length)} وكيل</div></div></div>
+    <div id="agList"></div>
+    ${isAdmin() ? `<button class="add-btn" id="addAgentBtn">+ إنشاء وكيل</button>` : ''}`;
+  const wrap = $('#agList');
+  if (!agents.length) wrap.innerHTML = `<div class="empty"><b>مفيش وكلاء في القسم ده</b>اضغط «إنشاء وكيل» واكتب بياناته.</div>`;
   agents.forEach(a => {
     const cards = state.cards.filter(c => c.agentId === a.id);
     const review = cards.filter(c => c.status === 'fix').length;
@@ -324,17 +393,20 @@ function renderDirector(main, did) {
       : `<span class="chip idle"><i></i>فاضي</span>`;
     const el = document.createElement('a');
     el.className = 'card'; el.href = `#/a/${a.id}`;
+    const av = a.photo
+      ? `<img src="${esc(a.photo)}" alt="" style="width:48px;height:48px;border-radius:50%;object-fit:cover;flex:0 0 auto">`
+      : `<div class="avatar" style="background:${colorFor(a.name)}">${esc(initialOf(a.name))}</div>`;
     el.innerHTML = `
-      <div class="avatar" style="background:${colorFor(a.name)}">${esc(initialOf(a.name))}<span class="dot" style="background:${openN ? '#f59e0b' : review ? '#ef4444' : '#22c55e'}"></span></div>
+      ${av}
       <div class="card-body">
         <div class="card-name">${esc(a.name)}</div>
-        <div class="card-role">${esc(a.role || '')}${a.current ? ' · ' + esc(a.current) : ''}</div>
+        <div class="card-role">${esc(a.role || '')}</div>
       </div>
       <div class="card-meta">${chip}<span class="chev"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></span></div>`;
     wrap.appendChild(el);
   });
-  const btn = $('#addAgentBtn');
-  if (btn) btn.onclick = () => openAddAgent(did);
+  const b = $('#addAgentBtn');
+  if (b) b.onclick = () => openNewAgent(sid);
 }
 
 function cardItem(c, showAgent) {
@@ -345,6 +417,7 @@ function cardItem(c, showAgent) {
       <span class="chip ${st.cls}"><i></i>${st.label}</span>
     </div>
     <p class="oc-text">${esc(c.order)}</p>
+    ${c.rules ? `<div class="oc-note" style="background:#fff8e8;color:#7a4a00"><b>قواعد الكارت:</b> ${esc(c.rules)}</div>` : ''}
     ${showAgent && c.agentName ? `<div class="oc-agent">${esc(c.agentName)}</div>` : ''}
     ${c.agentNote ? `<div class="oc-note">${esc(c.agentNote)}</div>` : ''}
     ${c.reviewNote ? `<div class="oc-note bad">${esc(c.reviewNote)}</div>` : ''}
@@ -354,15 +427,27 @@ function cardItem(c, showAgent) {
 function renderAgent(main, aid) {
   const a = agentById(aid);
   if (!a) { main.innerHTML = '<div class="empty">الوكيل مش موجود</div>'; return; }
+  const sec = state.sections.find(x => x.id === a.sectionId);
   setSubtitle(a.name);
   const cards = state.cards.filter(c => c.agentId === aid);
   main.innerHTML = `
-    <div class="page-head"><div><h1 class="page-title">كروت ${esc(a.name)}</h1><div class="page-sub">${esc(a.role || '')} · ${director(a.directorId).name}</div></div></div>
-    <div id="cardsList">${cards.length ? cards.map(c => cardItem(c, false)).join('') : `<div class="empty"><b>المساحة فاضية</b>ضيف كارت واكتب فيه الأمر.</div>`}</div>
-    ${isAdmin() ? `<button class="add-btn" id="addCardBtn">+ إضافة كارت</button>` : ''}`;
+    <div class="page-head">
+      <div style="display:flex;align-items:center;gap:12px">
+        ${a.photo ? `<img src="${esc(a.photo)}" alt="" style="width:52px;height:52px;border-radius:50%;object-fit:cover">`
+                  : `<div class="avatar" style="background:${colorFor(a.name)}">${esc(initialOf(a.name))}</div>`}
+        <div><h1 class="page-title">${esc(a.name)}</h1>
+          <div class="page-sub">${esc(sec ? sec.name : '')}${a.role ? ' · ' + esc(a.role) : ''}</div></div>
+      </div>
+    </div>
+    ${a.driveEmail || a.loginEmail ? `<div class="row-line" style="display:block;font-size:12.5px;line-height:1.9">
+      ${a.driveEmail ? `<div>درايف: <span dir="ltr">${esc(a.driveEmail)}</span></div>` : ''}
+      ${a.loginEmail ? `<div>دخول: <span dir="ltr">${esc(a.loginEmail)}</span></div>` : ''}
+    </div>` : ''}
+    <div id="cardsList">${cards.length ? cards.map(c => cardItem(c, false)).join('') : `<div class="empty"><b>مفيش كروت</b>ضيف كارت واكتب الأمر وقواعده.</div>`}</div>
+    ${isAdmin() ? `<button class="add-btn" id="addCardBtn">+ إنشاء كارت</button>` : ''}`;
   $$('#cardsList .oc').forEach(el => el.onclick = () => location.hash = '#/c/' + el.dataset.card);
   const btn = $('#addCardBtn');
-  if (btn) btn.onclick = () => openAddCard(aid);
+  if (btn) btn.onclick = () => openNewCard(aid);
 }
 
 function renderCard(main, cid) {
@@ -641,27 +726,100 @@ function openSheet(title, html) {
 }
 function closeSheet() { $('#sheetWrap').classList.add('hidden'); $('#sheetBody').innerHTML = ''; }
 
-function openAddCard(agentId) {
+function openNewCard(agentId) {
   openSheet('كارت جديد', `
-    <textarea id="cardText" placeholder="اكتب الأمر هنا…"></textarea>
+    <label class="fld"><span>الأمر</span><input id="cardOrder" placeholder="اكتب الأمر هنا…"></label>
+    <label class="fld"><span>قواعد الكارت</span>
+      <textarea id="cardRules" placeholder="القواعد اللي الوكيل يمشي عليها وهو بيكتب (مثال: المقال ٩٠٠ كلمة، عنوان قصير، صورة واحدة، ممنوع كلام دعائي…)"></textarea>
+    </label>
     <button class="btn primary" id="saveCard">احفظ الكارت</button>`);
   $('#saveCard').onclick = () => {
-    const t = $('#cardText').value.trim();
+    const t = $('#cardOrder').value.trim();
+    const r = $('#cardRules').value.trim();
     if (!t) return;
-    addCard(agentId, t);
+    addCard(agentId, t, r);
   };
 }
 
-function openAddAgent(did) {
-  openSheet('وكيل جديد — ' + director(did).name, `
-    <label class="fld"><span>الاسم</span><input id="agName" placeholder="اسم الوكيل"></label>
-    <label class="fld"><span>القسم</span><input id="agRole" placeholder="مثال: المقالات"></label>
-    <label class="fld"><span>شغال على إيه</span><input id="agCurrent" placeholder="مثال: ٣ مقالات للأسبوع الجاي"></label>
-    <button class="btn primary" id="saveAgent">احفظ الوكيل</button>`);
-  $('#saveAgent').onclick = () => {
-    const n = $('#agName').value.trim(), r = $('#agRole').value.trim(), c = $('#agCurrent').value.trim();
+function openNewSection(did) {
+  openSheet('قسم جديد — ' + director(did).name, `
+    <label class="fld"><span>اسم القسم</span><input id="secName" placeholder="مثال: السوشيال"></label>
+    <button class="btn primary" id="saveSec">احفظ القسم</button>`);
+  $('#saveSec').onclick = () => {
+    const n = $('#secName').value.trim();
     if (!n) return;
-    addAgent(did, n, r, c);
+    addSection(did, n);
+  };
+}
+
+function openNewAgent(sectionId) {
+  openSheet('وكيل جديد', `
+    <label class="fld"><span>الاسم</span><input id="agName" placeholder="اسم الوكيل"></label>
+    <label class="fld"><span>صورة الوكيل</span>
+      <input id="agPhoto" type="file" accept="image/*" style="padding:10px">
+    </label>
+    <div id="photoPreview" style="margin:-4px 0 10px"></div>
+    <label class="fld"><span>وصف شغله</span>
+      <textarea id="agRole" placeholder="الوكيل ده بيعمل إيه بالظبط"></textarea>
+    </label>
+    <label class="fld"><span>إيميل الدرايف اللي هيشتغل عليه</span>
+      <input id="agDrive" dir="ltr" placeholder="agent@gmail.com">
+    </label>
+    <label class="fld"><span>إيميل الدخول</span>
+      <input id="agLogin" dir="ltr" placeholder="agent@elsherka.com">
+    </label>
+    <label class="fld"><span>كلمة السر</span>
+      <input id="agPass" type="text" dir="ltr" placeholder="اكتب كلمة سر للوكيل">
+    </label>
+    <button class="btn primary" id="saveAgent">احفظ الوكيل</button>
+    <div id="agResult"></div>`);
+
+  let photo = '';
+  $('#agPhoto').onchange = (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const img = new Image();
+    const reader = new FileReader();
+    reader.onload = () => {
+      img.onload = () => {
+        const size = 256;
+        const c = document.createElement('canvas');
+        c.width = size; c.height = size;
+        const ctx = c.getContext('2d');
+        const m = Math.min(img.width, img.height);
+        ctx.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, size, size);
+        photo = c.toDataURL('image/jpeg', 0.82);
+        $('#photoPreview').innerHTML = `<img src="${photo}" style="width:64px;height:64px;border-radius:50%;object-fit:cover">`;
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(f);
+  };
+
+  $('#saveAgent').onclick = async () => {
+    const name = $('#agName').value.trim();
+    const role = $('#agRole').value.trim();
+    const drive = $('#agDrive').value.trim();
+    let login = $('#agLogin').value.trim().toLowerCase();
+    const pass = $('#agPass').value.trim();
+    const out = $('#agResult');
+    const btn = $('#saveAgent');
+    if (!name) { out.innerHTML = '<p class="login-err">اكتب اسم الوكيل.</p>'; return; }
+    if (login && !login.includes('@')) login += '@elsherka.com';
+    btn.disabled = true; btn.textContent = 'لحظة…';
+    try {
+      if (login && pass) {
+        if (pass.length < 6) throw new Error('كلمة السر ٦ حروف على الأقل.');
+        if (state.mode === 'cloud') {
+          const r = await authRest('signUp', { email: login, password: pass, returnSecureToken: true });
+          if (!r.ok && r.code !== 'EMAIL_EXISTS') throw new Error('مقدرتش أعمل حساب الدخول: ' + r.code);
+        }
+      }
+      await addAgent(sectionId, { name, role, photo, driveEmail: drive, loginEmail: login, password: pass });
+    } catch (e) {
+      out.innerHTML = '<p class="login-err">' + esc(String(e.message || e)) + '</p>';
+      btn.disabled = false; btn.textContent = 'احفظ الوكيل';
+    }
   };
 }
 
@@ -815,6 +973,7 @@ function parseHash() {
   const parts = h.split('/').filter(Boolean);
   if (!parts.length) return { name: 'home', params: {} };
   if (parts[0] === 'd') return { name: 'director', params: { id: parts[1] } };
+  if (parts[0] === 's') return { name: 'section', params: { id: parts[1] } };
   if (parts[0] === 'a') return { name: 'agent', params: { id: parts[1] } };
   if (parts[0] === 'c') return { name: 'card', params: { id: parts[1] } };
   if (parts[0] === 'orders') return { name: 'orders', params: {} };
