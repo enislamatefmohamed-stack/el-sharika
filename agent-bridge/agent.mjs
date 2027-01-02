@@ -97,7 +97,14 @@ async function me(token) {
   return { accountId: id, account: accData, agentId, agent: agent ? fromFs(agent.fields || {}) : null };
 }
 
-async function setStatus(cardId, status, note, token, who) {
+async function listCards(token, agentId) {
+  const res = await fetch(`${BASE}/agents/${agentId}/cards`, { headers: { authorization: 'Bearer ' + token } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) die(`قراءة كروت الوكيل فشلت: ${res.status} ${JSON.stringify(data.error || {})}`);
+  return (data.documents || []).map(d => ({ id: d.name.split('/').pop(), ...fromFs(d.fields || {}) }));
+}
+
+async function setStatus(cardId, status, note, token, who, agentId) {
   if (!STATUSES.includes(status)) die('الحالة لازم تكون واحدة من: ' + STATUSES.join(' / '));
   const mask = ['status', 'agentNote', 'updatedAt', 'updatedBy'].map(f => 'updateMask.fieldPaths=' + f).join('&');
   const body = {
@@ -108,7 +115,7 @@ async function setStatus(cardId, status, note, token, who) {
       updatedBy: { stringValue: who }
     }
   };
-  const res = await fetch(`${BASE}/cards/${cardId}?${mask}`, {
+  const res = await fetch(`${BASE}/agents/${agentId}/cards/${cardId}?${mask}`, {
     method: 'PATCH',
     headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
     body: JSON.stringify(body)
@@ -153,7 +160,7 @@ async function loop() {
   async function beat() {
     token = await signIn();
     info = await me(token);
-    const cards = await runQuery('cards', 'agentId', info.agentId, token).catch(() => []);
+    const cards = await listCards(token, info.agentId).catch(() => []);
     const working = cards.filter(c => c.status !== 'done').length;
     await setAgentStatus(token, info.agentId, working ? 'شغال' : 'جاهز',
       working ? `شغال على ${working} كارت` : 'مفيش شغل مفتوح', working ? 'working' : 'done');
@@ -197,7 +204,7 @@ async function main() {
       updatedBy: { stringValue: EMAIL }
     };
     const mask = ['agentText', 'agentButton', 'updatedAt', 'updatedBy'].map(f => 'updateMask.fieldPaths=' + f).join('&');
-    const res = await fetch(`${BASE}/cards/${a1}?${mask}`, { method: 'PATCH', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify({ fields: patch }) });
+    const res = await fetch(`${BASE}/agents/${info.agentId}/cards/${a1}?${mask}`, { method: 'PATCH', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify({ fields: patch }) });
     if (!res.ok) die('الكتابة في الكارت فشلت: ' + res.status);
     console.log(JSON.stringify({ ok: true, card: a1 }));
     return;
@@ -209,14 +216,14 @@ async function main() {
   }
 
   if (cmd === 'cards' || cmd === 'list') {
-    const cards = await runQuery('cards', 'agentId', info.agentId, token);
-    console.log(JSON.stringify(cards.map(c => ({ id: c.id, status: c.status, order: c.order, rules: c.rules, agentNote: c.agentNote, reviewNote: c.reviewNote })), null, 2));
+    const cards = await listCards(token, info.agentId);
+    console.log(JSON.stringify(cards.map(c => ({ id: c.id, status: c.status, order: c.order, rules: c.rules, agentNote: c.agentNote, reviewNote: c.reviewNote, agentText: c.agentText, agentButton: c.agentButton })), null, 2));
     return;
   }
 
   if (cmd === 'show') {
     if (!a1) die('اكتب رقم الكارت: node agent.mjs show <cardId>');
-    const doc = await fsGet('cards/' + a1, token);
+    const doc = await fsGet('agents/' + info.agentId + '/cards/' + a1, token);
     if (!doc) die('الكارت مش موجود');
     console.log(JSON.stringify({ id: a1, ...fromFs(doc.fields || {}) }, null, 2));
     return;
@@ -224,7 +231,7 @@ async function main() {
 
   if (cmd === 'status') {
     if (!a1 || !a2) die('الشكل: node agent.mjs status <cardId> <new|working|done|fix> "نص"');
-    const out = await setStatus(a1, a2, a3, token, EMAIL);
+    const out = await setStatus(a1, a2, a3, token, EMAIL, info.agentId);
     console.log(JSON.stringify({ ok: true, card: a1, status: out.status, agentNote: out.agentNote, updatedAt: out.updatedAt }, null, 2));
     return;
   }

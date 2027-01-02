@@ -111,3 +111,14 @@ node agent.mjs loop                                        # الحلقة الك
 
 الحالة في الغرفة: `label` (شغال / جاهز / محتاج مراجعة) + `text` + `at`، وبتظهر لإسلام تحت الغرفة لحظيًا.
 الكتابة في الكارت: `agentText` + `agentButton {label, url}` — القواعد بتسمح للوكيل يكتب الحقول دي بس، غيرها ممنوع.
+
+## تحديث مهم: الكروت بقت جوه الوكيل
+
+الكروت انتقلت من مجموعة `cards` العليا لمجموعة جوه كل وكيل: `agents/{agentId}/cards/{cardId}`.
+ده بيخلي الصلاحية مبنية على المسار نفسه، فكريم يقدر يقرا ويكتب كروت وكيله بس من غير ما يشوف كروت حد تاني.
+
+الأوامر زي ما هي (`cards` / `show` / `status` / `write`) — بس المسار الداخلي بقى `/agents/{agentId}/cards`.
+```bash
+curl -s "https://firestore.googleapis.com/v1/projects/majlis-codeai/databases/(default)/documents/agents/AGENT_ID/cards" \
+  -H "Authorization: Bearer $TOKEN"
+```

@@ -100,6 +100,20 @@ service cloud.firestore {
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','agentNote','agentText','agentButton','updatedAt','updatedBy']) &&
         request.resource.data.status in ['new','working','done','fix']);
     }
+    // كروت الوكيل جوه مستنده — المسار نفسه هو الصلاحية (مفيش اعتماد على بيانات المستند)
+    match /agents/{a}/cards/{c} {
+      allow read: if isAdmin() || (approved() && canAgentCards(a));
+      allow create: if isAdmin() || (approved() && canPageWrite('orders') && canAgentCardsWrite(a));
+      allow update: if isAdmin()
+        || (approved() && canPageWrite('orders') && canAgentCardsWrite(a))
+        || (approved() && canAgentCardsWrite(a) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','agentNote','agentText','agentButton','updatedAt','updatedBy']) &&
+            request.resource.data.status in ['new','working','done','fix']);
+      allow delete: if isAdmin();
+    }
+    match /{path=**}/cards/{c} {
+      allow read: if isAdmin();
+    }
     match /chat/{m} {
       allow read: if isAdmin() || (approved() && canPage('room'));
       allow create: if isAdmin() || (approved() && canPageWrite('room'));

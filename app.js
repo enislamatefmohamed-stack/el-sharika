@@ -252,7 +252,7 @@ function applySecData() {
 function syncSectionSubs() {
   if (!fb) return;
   const { fsMod, db } = fb;
-  const { collection, doc, onSnapshot, query, where } = fsMod;
+  const { collection, collectionGroup, doc, onSnapshot, query, where } = fsMod;
   const p = myPerms();
   const secIds = visibleSections().map(x => x.id);
   const want = {};
@@ -264,7 +264,7 @@ function syncSectionSubs() {
       snap.docChanges().forEach(ch => { if (ch.type === 'removed') delete secData.agents[ch.doc.id]; });
       applySecData();
     }, err => console.warn('agents', err)));
-    unsubs.push(onSnapshot(query(collection(db, 'cards'), where('sectionId', '==', id)), snap => {
+    unsubs.push(onSnapshot(query(collectionGroup(db, 'cards'), where('sectionId', '==', id)), snap => {
       snap.forEach(d => { secData.cards[d.id] = { id: d.id, ...d.data() }; });
       snap.docChanges().forEach(ch => { if (ch.type === 'removed') delete secData.cards[ch.doc.id]; });
       applySecData();
@@ -281,8 +281,8 @@ function syncSectionSubs() {
 
   Object.keys(p.agentCards || {}).forEach(aid => {
     if (p.agentCards[aid] === 'none' || want['cd:' + aid]) return;
-    want['cd:' + aid] = () => [onSnapshot(query(collection(db, 'cards'), where('agentId', '==', aid)), snap => {
-      snap.forEach(d => { secData.cards[d.id] = { id: d.id, ...d.data() }; });
+    want['cd:' + aid] = () => [onSnapshot(collection(db, 'agents', aid, 'cards'), snap => {
+      snap.forEach(d => { secData.cards[d.id] = { id: d.id, ...d.data(), agentId: aid }; });
       snap.docChanges().forEach(ch => { if (ch.type === 'removed') delete secData.cards[ch.doc.id]; });
       applySecData();
     }, err => console.warn('cards', err))];
@@ -294,6 +294,27 @@ function syncSectionSubs() {
   Object.keys(want).forEach(k => {
     if (!secSubs[k]) secSubs[k] = want[k]();
   });
+}
+
+// ترحيل الكروت القديمة (مجموعة cards العليا) لمجموعة كل وكيل — مرة واحدة للأدمن
+async function migrateLegacyCards() {
+  if (!isAdmin() || state.mode !== 'cloud' || !fb) return;
+  const { fsMod, db } = fb;
+  try {
+    if (localStorage.getItem('cardsMigrated2')) return;
+    const snap = await fsMod.getDocs(fsMod.collection(db, 'cards'));
+    let moved = 0;
+    for (const d of snap.docs) {
+      const data = d.data();
+      const aid = data.agentId;
+      if (!aid) continue;
+      await fsMod.setDoc(fsMod.doc(db, 'agents', aid, 'cards', d.id), { ...data, migratedAt: Date.now() }, { merge: true });
+      await fsMod.deleteDoc(fsMod.doc(db, 'cards', d.id));
+      moved++;
+    }
+    localStorage.setItem('cardsMigrated2', '1');
+    console.log('cards migrated:', moved);
+  } catch (e) { console.warn('migrate cards', e); }
 }
 
 async function loadCloud() {
@@ -316,12 +337,13 @@ async function loadCloud() {
       render();
     }, err => console.warn('agents', err));
 
-    onSnapshot(query(collection(db, 'cards')), snap => {
+    onSnapshot(query(fsMod.collectionGroup(db, 'cards')), snap => {
       const list = [];
       snap.forEach(d => list.push({ id: d.id, ...d.data() }));
       state.cards = list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       render();
     }, err => console.warn('cards', err));
+    migrateLegacyCards();
 
     onSnapshot(query(collection(db, 'accounts')), snap => {
       const list = [];
@@ -451,7 +473,7 @@ async function addCard(agentId, text, rules) {
   };
   if (state.mode === 'cloud' && fb) {
     const { fsMod, db } = fb;
-    await fsMod.addDoc(fsMod.collection(db, 'cards'), card);
+    await fsMod.addDoc(fsMod.collection(db, 'agents', agentId, 'cards'), card);
   } else {
     state.cards.unshift({ id: uid(), ...card }); localSave(); render();
   }
@@ -461,7 +483,8 @@ async function addCard(agentId, text, rules) {
 async function patchCard(id, patch) {
   if (state.mode === 'cloud' && fb) {
     const { fsMod, db } = fb;
-    await fsMod.updateDoc(fsMod.doc(db, 'cards', id), { ...patch, updatedAt: Date.now(), updatedBy: state.user ? state.user.email : 'demo' });
+    const card = state.cards.find(x => x.id === id);
+    await fsMod.updateDoc(fsMod.doc(db, 'agents', card ? card.agentId : '', 'cards', id), { ...patch, updatedAt: Date.now(), updatedBy: state.user ? state.user.email : 'demo' });
   } else {
     const c = state.cards.find(x => x.id === id);
     if (c) { Object.assign(c, patch, { updatedAt: Date.now() }); localSave(); render(); }
@@ -1785,9 +1808,10 @@ function wirePhoto(inputSel, previewSel, setter) {
   };
 }
 
-async function delDoc(coll, id) {
+async function delDoc(coll, id, coll2, id2) {
   if (state.mode === 'cloud' && fb) {
-    await fb.fsMod.deleteDoc(fb.fsMod.doc(fb.db, coll, id));
+    if (coll2) await fb.fsMod.deleteDoc(fb.fsMod.doc(fb.db, coll, id, coll2, id2));
+    else await fb.fsMod.deleteDoc(fb.fsMod.doc(fb.db, coll, id));
   }
 }
 
@@ -1837,7 +1861,7 @@ function confirmDeleteSection(sec) {
   btn.onclick = async () => {
     btn.disabled = true; btn.textContent = 'بيحذف…';
     try {
-      for (const c of cards) await delDoc('cards', c.id);
+      for (const c of cards) await delDoc('agents', c.agentId || a.id, 'cards', c.id);
       for (const a of ags) { await delDoc('agents', a.id); if (a.loginEmail) await delAccountDoc(a.loginEmail); }
       await delDoc('sections', sec.id);
       if (state.mode !== 'cloud') {
@@ -1909,7 +1933,7 @@ function confirmDeleteAgent(a) {
   btn.onclick = async () => {
     btn.disabled = true; btn.textContent = 'بيحذف…';
     try {
-      for (const c of cards) await delDoc('cards', c.id);
+      for (const c of cards) await delDoc('agents', c.agentId || a.id, 'cards', c.id);
       if (a.loginEmail) await delAccountDoc(a.loginEmail);
       await delDoc('agents', a.id);
       if (state.mode !== 'cloud') {
@@ -1954,7 +1978,7 @@ function confirmDeleteCard(c) {
     btn.disabled = true; btn.textContent = 'بيحذف…';
     try {
       if (state.mode === 'cloud' && fb) {
-        await fb.fsMod.deleteDoc(fb.fsMod.doc(fb.db, 'cards', c.id));
+        await fb.fsMod.deleteDoc(fb.fsMod.doc(fb.db, 'agents', c.agentId || '', 'cards', c.id));
       } else {
         state.cards = state.cards.filter(x => x.id !== c.id);
       }
