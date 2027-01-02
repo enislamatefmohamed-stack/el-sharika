@@ -84,7 +84,7 @@ service cloud.firestore {
       allow delete: if isAdmin();
       // جسر الوكيل الحقيقي: الوكيل يكتب حالة كروته بس (مش بيقدر يغيّر الأمر ولا القواعد)
       allow update: if isAdmin() || (approved() && canAgentCardsWrite(resource.data.get('agentId','')) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','agentNote','updatedAt','updatedBy']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','agentNote','agentText','agentButton','updatedAt','updatedBy']) &&
         request.resource.data.status in ['new','working','done','fix']);
     }
     match /chat/{m} {
@@ -112,6 +112,12 @@ service cloud.firestore {
         request.resource.data.toId == resource.data.toId &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','seenAt','startedAt','doneAt','fixNote','thread','updatedAt','reply','repliedAt']));
       allow delete: if false;
+    }
+    // حالة الوكيل — بيحدّثها كل ٣٠ دقيقة، وإسلام بيشوفها في الغرفة
+    match /agentStatus/{a} {
+      allow read: if isAdmin() || (approved() && canAnyPage());
+      allow create, update: if isAdmin() || (approved() && (a in me().get('perms', {}).get('agents', {}) || a in me().get('perms', {}).get('agentCards', {})));
+      allow delete: if isAdmin();
     }
     match /audit/{x} {
       allow read: if isAdmin();

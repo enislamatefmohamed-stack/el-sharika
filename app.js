@@ -84,6 +84,7 @@ const state = {
   chat: [],
   requests: [],
   members: [],
+  agentStatus: [],
   route: { name: 'home', params: {} },
   filter: 'all',
   perms: null,          // { pages:[], sectionsAll:bool, sections:[] } — للأدمن null = كل حاجة
@@ -335,6 +336,14 @@ async function loadCloud() {
     if (isAdmin()) syncMembers();
     render();
   }, err => console.warn('members', err));
+
+  // حالة الوكلاء — كل وكيل بيحدّثها كل ٣٠ دقيقة
+  onSnapshot(query(collection(db, 'agentStatus')), snap => {
+    const list = [];
+    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+    state.agentStatus = list;
+    if (location.hash.indexOf('/room') < 0) render();
+  }, err => console.warn('agentStatus', err));
 
   // الطلبات — مستمع لايف على الوارد والصادر
   if (can('orders') || isAdmin()) {
@@ -643,10 +652,12 @@ function cardItem(c, showAgent) {
       <span class="chip ${st.cls}"><i></i>${st.label}</span>
     </div>
     <p class="oc-text">${esc(c.order)}</p>
-    ${c.rules ? `<div class="oc-note" style="background:#fff8e8;color:#7a4a00"><b>قواعد الكارت:</b> ${esc(c.rules)}</div>` : ''}
+    ${c.agentText ? `<div class="oc-note" style="background:#eef4ff;color:#1e3a8a"><b>${esc(c.agentName || 'الوكيل')}:</b> ${esc(c.agentText)}</div>` : ''}
+    ${c.agentButton && c.agentButton.label ? `<a class="agent-btn" href="${esc(c.agentButton.url || '#')}" target="_blank" rel="noopener">${esc(c.agentButton.label)}</a>` : ''}
     ${showAgent && c.agentName ? `<div class="oc-agent">${esc(c.agentName)}</div>` : ''}
     ${c.agentNote ? `<div class="oc-note">${esc(c.agentNote)}</div>` : ''}
     ${c.reviewNote ? `<div class="oc-note bad">${esc(c.reviewNote)}</div>` : ''}
+    ${c.rules ? `<button class="rules-toggle" data-rules="${esc(c.id)}">القواعد</button><div class="oc-note rules-box hidden" id="rules-${esc(c.id)}" style="background:#fff8e8;color:#7a4a00">${esc(c.rules)}</div>` : ''}
   </div>`;
 }
 
@@ -667,14 +678,15 @@ function renderAgent(main, aid) {
       </div>
     </div>
     ${a.driveEmail || a.loginEmail ? `<div class="row-line" style="display:block;font-size:12.5px;line-height:1.9">
-      ${a.driveEmail ? `<div>درايف: <span dir="ltr">${esc(a.driveEmail)}</span></div>` : ''}
-      ${a.loginEmail ? `<div>دخول: <span dir="ltr">${esc(a.loginEmail)}</span></div>` : ''}
+      ${a.driveEmail ? `<div>درايف: <span dir="ltr">${esc(String(a.driveEmail).split('@')[0])}</span></div>` : ''}
       ${a.loginEmail ? `<div>الباسورد: محفوظ في الخزنة 🔒</div>` : ''}
     </div>` : ''}
-    ${isAdmin() ? `<div class="adm-row"><button class="btn soft sm" id="editAgBtn">تعديل الوكيل</button><button class="btn red sm" id="delAgBtn">حذف الوكيل</button></div>` : ''}
     <div id="cardsList">${cards.length ? cards.map(c => cardItem(c, false)).join('') : `<div class="empty"><b>مفيش كروت</b>ضيف كارت واكتب الأمر وقواعده.</div>`}</div>
-    ${isAdmin() ? `<button class="add-btn" id="addCardBtn">+ إنشاء كارت</button>` : ''}`;
-  $$('#cardsList .oc').forEach(el => el.onclick = () => location.hash = '#/c/' + el.dataset.card);
+    ${isAdmin() ? `<button class="add-btn" id="addCardBtn">+ إنشاء كارت</button>` : ''}
+    ${isAdmin() ? `<div class="adm-row" style="margin-top:26px;margin-bottom:86px"><button class="btn soft sm" id="editAgBtn">تعديل الوكيل</button><button class="btn red sm" id="delAgBtn">حذف الوكيل</button></div>` : ''}
+    <div style="height:96px"></div>`;
+  $$('#cardsList .oc').forEach(el => el.onclick = (ev) => { if (ev.target.closest('.rules-toggle') || ev.target.closest('.agent-btn')) return; location.hash = '#/c/' + el.dataset.card; });
+  $$('.rules-toggle').forEach(b => b.onclick = (ev) => { ev.stopPropagation(); const box = document.getElementById('rules-' + b.dataset.rules); if (box) box.classList.toggle('hidden'); });
   const btn = $('#addCardBtn');
   if (btn) btn.onclick = () => openNewCard(aid);
   const ea = $('#editAgBtn'); if (ea) ea.onclick = () => openEditAgent(a);
@@ -701,6 +713,8 @@ function renderCard(main, cid) {
       <div class="oc-top"><span class="oc-time">اللي اتعمل</span></div>
       <p class="oc-text">${esc(c.agentNote || 'لسه الوكيل مكتبش حاجة')}</p>
       ${c.reviewNote ? `<div class="oc-note bad">${esc(c.reviewNote)}</div>` : ''}
+      ${c.agentText ? `<div class="oc-note" style="background:#eef4ff;color:#1e3a8a"><b>${esc(c.agentName || 'الوكيل')}:</b> ${esc(c.agentText)}</div>` : ''}
+      ${c.agentButton && c.agentButton.label ? `<a class="agent-btn" href="${esc(c.agentButton.url || '#')}" target="_blank" rel="noopener">${esc(c.agentButton.label)}</a>` : ''}
       ${isAdmin() ? `<div class="adm-row" style="margin-top:10px"><button class="btn soft sm" id="editCardBtn">تعديل الكارت</button><button class="btn red sm" id="delCardBtn">حذف الكارت</button></div>` : ''}
       <div class="oc-actions">
         ${c.status === 'new' || c.status === 'fix' ? `<button class="btn soft" id="markDone">علّم «تم التنفيذ»</button>` : ''}
@@ -1310,7 +1324,13 @@ function renderRoom(main) {
       <canvas id="roomCanvas" style="display:block;width:100%;touch-action:none"></canvas>
       <div id="roomBubble" class="room-bubble hidden"></div>
       <div id="roomHint" class="room-hint">اسحب عشان تتحرك</div>
-    </div>`;
+    </div>
+    ${(state.agentStatus || []).length ? `<div class="section-title">حالة الوكلاء</div>${state.agentStatus.map(x => `
+      <div class="oc" style="padding:12px 14px">
+        <div class="oc-top"><span class="oc-time">${fmtTime(x.at)}</span><span class="chip ${x.cls || 'working'}"><i></i>${esc(x.label || 'شغال')}</span></div>
+        <div class="oc-agent">${esc(x.name || '')}</div>
+        <p class="oc-text" style="font-size:13px">${esc(x.text || '')}</p>
+      </div>`).join('')}` : ''}`;
 
   const canvas = $('#roomCanvas');
   const wrap = $('#roomWrap');
@@ -2187,7 +2207,7 @@ async function boot() {
       { id: 's3', directorId: 'aser', name: 'التعليم', order: 3, createdAt: 3 }
     ];
     state.agents = [
-      { id: 'a1', directorId: 'adam', sectionId: 's1', name: 'كريم', role: 'يوتيوب', order: 1 },
+      { id: 'a1', directorId: 'adam', sectionId: 's1', name: 'كريم', role: 'يوتيوب', order: 1, driveEmail: 'karem.yt@gmail.com', loginEmail: 'karem.adam@elsherka.com' },
       { id: 'a2', directorId: 'adam', sectionId: 's1', name: 'بلال', role: 'فيسبوك', order: 2 },
       { id: 'a3', directorId: 'adam', sectionId: 's2', name: 'سارة', role: 'المقالات', order: 3 },
       { id: 'a4', directorId: 'adam', sectionId: 's2', name: 'ياسين', role: 'SEO', order: 4 },
@@ -2197,7 +2217,12 @@ async function boot() {
     state.cards = [
       { id: 'd1', agentId: 'a3', agentName: 'سارة', directorId: 'adam', sectionId: 's2', order: 'اكتب مقال عن أدوات الذكاء الاصطناعي للمدرسين', status: 'fix', agentNote: 'كتبت المقال (٩٠٠ كلمة) وجهزت صورة الغلاف.', reviewNote: 'العنوان طويل والصورة مش مناسبة', createdAt: Date.now() - 86400000, updatedAt: Date.now() },
       { id: 'd2', agentId: 'a3', agentName: 'سارة', directorId: 'adam', sectionId: 's2', order: 'نزّل ٣ مقالات الأسبوع الجاي، وابعتي العناوين قبل النشر.', status: 'working', agentNote: 'بدأت في ١٢ مقال، خلصت ٥.', createdAt: Date.now() - 7200000 },
-      { id: 'd3', agentId: 'a1', agentName: 'كريم', directorId: 'adam', sectionId: 's1', order: 'جهّز خطة ٤ فيديوهات للشهر الجاي', status: 'new', agentNote: '', createdAt: Date.now() - 3600000 }
+      { id: 'd3', agentId: 'a1', agentName: 'كريم', directorId: 'adam', sectionId: 's1', order: 'جهّز خطة ٤ فيديوهات للشهر الجاي', status: 'working', rules: 'الفيديو ٦٠ ثانية، العنوان أقل من ٦٠ حرف، وممنوع موسيقى محمية.', agentNote: '', agentText: 'خطة الشهر جاهزة: ٤ فيديوهات عن الذكاء الاصطناعي — أول واحد السبت.', agentButton: { label: 'افتح خطة الشهر', url: 'https://drive.google.com/' }, createdAt: Date.now() - 3600000 }
+    ];
+    state.agentStatus = [
+      { id: 'a1', agentId: 'a1', name: 'كريم', label: 'شغال', cls: 'working', text: 'شغال على ٢ كارت · آخر تحديث دلوقتي', at: Date.now() - 120000 },
+      { id: 'a2', agentId: 'a2', name: 'بلال', label: 'جاهز', cls: 'done', text: 'مفيش شغل مفتوح', at: Date.now() - 900000 },
+      { id: 'a3', agentId: 'a3', name: 'سارة', label: 'محتاج مراجعة', cls: 'fix', text: 'مستنية ردك على عنوان المقال', at: Date.now() - 400000 }
     ];
     state.loaded = true;
     await minSplash;

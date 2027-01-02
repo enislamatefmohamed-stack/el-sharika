@@ -118,10 +118,90 @@ async function setStatus(cardId, status, note, token, who) {
   return fromFs(data.fields || {});
 }
 
+async function setAgentStatus(token, agentId, label, text, cls) {
+  const mask = ['agentId', 'name', 'label', 'text', 'cls', 'at'].map(f => 'updateMask.fieldPaths=' + f).join('&');
+  const body = {
+    fields: {
+      agentId: { stringValue: agentId },
+      name: { stringValue: (process.env.AGENT_NAME || EMAIL.split('@')[0]) },
+      label: { stringValue: label || 'شغال' },
+      text: { stringValue: text || '' },
+      cls: { stringValue: cls || 'working' },
+      at: { integerValue: String(Date.now()) }
+    }
+  };
+  const res = await fetch(`${BASE}/agentStatus/${agentId}?${mask}`, {
+    method: 'PATCH',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) die(`تحديث الحالة فشل: ${res.status} ${JSON.stringify(data.error || {})}`);
+  return true;
+}
+
+// الحلقة الدورية: طلبات كل ٥ ثواني + حالة وكروت كل ٣٠ دقيقة
+async function loop() {
+  const POLL_MS = 5 * 1000;
+  const HEARTBEAT_MS = 30 * 60 * 1000;
+  let token = await signIn();
+  let info = await me(token);
+  let lastBeat = 0;
+  let seen = new Set();
+  console.log('بدأت الحلقة: طلبات كل ٥ ثواني، حالة وكروت كل ٣٠ دقيقة —', info.agent && info.agent.name);
+
+  async function beat() {
+    token = await signIn();
+    info = await me(token);
+    const cards = await runQuery('cards', 'agentId', info.agentId, token).catch(() => []);
+    const working = cards.filter(c => c.status !== 'done').length;
+    await setAgentStatus(token, info.agentId, working ? 'شغال' : 'جاهز',
+      working ? `شغال على ${working} كارت` : 'مفيش شغل مفتوح', working ? 'working' : 'done');
+    lastBeat = Date.now();
+  }
+
+  async function pollRequests() {
+    const rows = await runQuery('requests', 'toId', info.accountId, token).catch(() => []);
+    rows.forEach(r => {
+      const key = r.id + ':' + (r.status || '') + ':' + ((r.thread || []).length);
+      if (seen.has(key)) return;
+      seen.add(key);
+      console.log(JSON.stringify({ at: new Date().toISOString(), request: r.id, from: r.fromName, status: r.status, text: r.text }));
+    });
+  }
+
+  await beat();
+  setInterval(() => { pollRequests().catch(e => console.warn('poll', e.message)); }, POLL_MS);
+  setInterval(() => { beat().catch(e => console.warn('beat', e.message)); }, HEARTBEAT_MS);
+}
+
 async function main() {
   const [cmd, a1, a2, a3] = process.argv.slice(2);
   const token = await signIn();
   const info = await me(token);
+
+  if (cmd === 'loop') { await loop(); return; }
+
+  if (cmd === 'status-agent') {
+    await setAgentStatus(token, info.agentId, a1 || 'شغال', a2 || '', a3 || 'working');
+    console.log(JSON.stringify({ ok: true, agent: info.agentId }));
+    return;
+  }
+
+  if (cmd === 'write') {
+    if (!a1) die('الشكل: node agent.mjs write <cardId> "نص للعرض" [رابط الزرار] [اسم الزرار]');
+    const patch = {
+      agentText: { stringValue: a2 || '' },
+      agentButton: { mapValue: { fields: { label: { stringValue: a3 || '' }, url: { stringValue: a4 || '' } } } },
+      updatedAt: { integerValue: String(Date.now()) },
+      updatedBy: { stringValue: EMAIL }
+    };
+    const mask = ['agentText', 'agentButton', 'updatedAt', 'updatedBy'].map(f => 'updateMask.fieldPaths=' + f).join('&');
+    const res = await fetch(`${BASE}/cards/${a1}?${mask}`, { method: 'PATCH', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify({ fields: patch }) });
+    if (!res.ok) die('الكتابة في الكارت فشلت: ' + res.status);
+    console.log(JSON.stringify({ ok: true, card: a1 }));
+    return;
+  }
 
   if (cmd === 'whoami') {
     console.log(JSON.stringify({ account: info.accountId, agentId: info.agentId, agentName: info.agent && info.agent.name, sectionId: info.agent && info.agent.sectionId }, null, 2));
@@ -149,7 +229,7 @@ async function main() {
     return;
   }
 
-  die('أوامر متاحة: whoami | cards | show <id> | status <id> <status> "نص"');
+  die('أوامر متاحة: whoami | cards | show <id> | status <id> <status> "نص" | write <id> "نص" [رابط] [اسم الزرار] | status-agent "حالة" "نص" | loop');
 }
 
 main().catch(e => die(e && e.message ? e.message : String(e)));
