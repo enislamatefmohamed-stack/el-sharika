@@ -25,7 +25,6 @@ jobs:
           path: backup/
           retention-days: 90
       - name: Push to private backup repo
-        if: ${{ secrets.BACKUP_REPO_TOKEN != '' }}
         env:
           TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
         run: |
