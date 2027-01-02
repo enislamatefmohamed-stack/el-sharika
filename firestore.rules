@@ -116,7 +116,7 @@ service cloud.firestore {
     // حالة الوكيل — بيحدّثها كل ٣٠ دقيقة، وإسلام بيشوفها في الغرفة
     match /agentStatus/{a} {
       allow read: if isAdmin() || (approved() && canAnyPage());
-      allow create, update: if isAdmin() || (approved() && (a in me().get('perms', {}).get('agents', {}) || a in me().get('perms', {}).get('agentCards', {})));
+      allow create, update: if isAdmin() || (approved() && (me().get('perms', {}).get('agents', {}).get(a, 'none') != 'none' || me().get('perms', {}).get('agentCards', {}).get(a, 'none') != 'none'));
       allow delete: if isAdmin();
     }
     match /audit/{x} {
