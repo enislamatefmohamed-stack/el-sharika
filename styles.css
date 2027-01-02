@@ -324,3 +324,4 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
 
 .agent-text { white-space: pre-line; line-height: 1.9; font-size: 13.5px; }
 .agent-text b { font-weight: 700; }
+.card-role[dir="ltr"] { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; font-size: 12px; }

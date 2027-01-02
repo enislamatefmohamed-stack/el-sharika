@@ -1054,7 +1054,7 @@ function renderAccounts(main) {
         <div class="card-body">
           <div class="card-name">${esc(a.name || '')}${a.agentName ? ' <span class="chip agent-badge">حساب وكيل</span>' : ''}</div>
           <div class="card-role" dir="ltr" style="text-align:right">${esc(a.email || '')}</div>
-          ${a.agentId ? `<div class="card-role" style="text-align:right">الوكيل: ${esc(a.agentName || '')}</div>` : ''}
+          ${a.agentId ? `<div class="card-role" style="text-align:right">الوكيل: ${esc(a.agentName || '')}${(state.agents.find(x => x.id === a.agentId) ? ' · ' + esc((state.sections.find(sec => sec.id === (state.agents.find(x => x.id === a.agentId) || {}).sectionId) || {}).name || '') : '')}</div>` : ''}
         </div>
         <div class="card-meta"><span class="chip ${st.cls}"><i></i>${st.label}</span></div>
       </div>
