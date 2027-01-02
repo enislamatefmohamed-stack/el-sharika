@@ -321,6 +321,15 @@ async function loadCloud() {
         state.accounts = list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
       } else {
         state.accounts = ACCOUNTS_SEED.map(a => ({ ...a, createdAt: Date.now() }));
+    state.user = { email: 'keranlab2@demo' };
+    state.members = [
+      { id: 'keranlab2', name: 'إسلام' }, { id: 'adam', name: 'آدم' }, { id: 'aser', name: 'آسر' },
+      { id: 'idris', name: 'إدريس' }, { id: 'karem.adam', name: 'كريم' }, { id: 'blal.adam', name: 'بلال' }
+    ];
+    state.requests = [
+      { id: 'r1', fromId: 'adam', fromName: 'آدم', toId: 'keranlab2', toName: 'إسلام', text: 'محتاج مراجعة خطة المحتوى قبل النشر', status: 'pending', createdAt: Date.now() - 420000 },
+      { id: 'r2', fromId: 'keranlab2', fromName: 'إسلام', toId: 'karem.adam', toName: 'كريم', text: 'جهّز ٤ فيديوهات الأسبوع الجاي', status: 'answered', reply: 'تمام، هبدأ النهاردة وأبعتلك الخطة', repliedAt: Date.now() - 300000, createdAt: Date.now() - 900000 }
+    ];
         seedAccounts();
       }
       render();
