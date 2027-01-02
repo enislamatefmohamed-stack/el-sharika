@@ -54,18 +54,16 @@ service cloud.firestore {
 
     match /sections/{id} {
       allow read: if isAdmin() || (approved() && canAnyPage());
-      allow create, update: if isAdmin();
-      allow delete: if false;
+      allow create, update, delete: if isAdmin();
     }
     match /agents/{a} {
       allow read: if isAdmin() || (approved() && canSection(resource.data.sectionId));
-      allow create, update: if isAdmin();
-      allow delete: if false;
+      allow create, update, delete: if isAdmin();
     }
     match /cards/{c} {
       allow read: if isAdmin() || (approved() && canSection(resource.data.sectionId));
       allow create, update: if isAdmin() || (canPageWrite('orders') && canSectionWrite(request.resource.data.sectionId));
-      allow delete: if false;
+      allow delete: if isAdmin();
     }
     match /chat/{m} {
       allow read: if isAdmin() || (approved() && canPage('room'));
@@ -78,7 +76,7 @@ service cloud.firestore {
       allow update: if isAdmin() || (approved() && id == myId() &&
         request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['email','name','lastSeenAt','hasPassword','existsInAuth','existsCheckedAt','createdAt','kind','directorId','role']));
-      allow delete: if false;
+      allow delete: if isAdmin();
     }
     match /audit/{x} {
       allow read: if isAdmin();

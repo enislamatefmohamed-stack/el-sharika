@@ -511,6 +511,7 @@ function renderSection(main, sid) {
   const agents = state.agents.filter(a => a.sectionId === sid);
   main.innerHTML = `
     <div class="page-head"><div><h1 class="page-title">${esc(sec.name)}</h1><div class="page-sub">${esc(d.name)} · ${ar2(agents.length)} وكيل</div></div></div>
+    ${isAdmin() ? `<div class="adm-row"><button class="btn soft sm" id="editSecBtn">تعديل القسم</button><button class="btn red sm" id="delSecBtn">حذف القسم</button></div>` : ''}
     <div id="agList"></div>
     ${isAdmin() ? `<button class="add-btn" id="addAgentBtn">+ إنشاء وكيل</button>` : ''}`;
   const wrap = $('#agList');
@@ -539,6 +540,8 @@ function renderSection(main, sid) {
   });
   const b = $('#addAgentBtn');
   if (b) b.onclick = () => openNewAgent(sid);
+  const es = $('#editSecBtn'); if (es) es.onclick = () => openEditSection(sec);
+  const ds = $('#delSecBtn'); if (ds) ds.onclick = () => confirmDeleteSection(sec);
 }
 
 function cardItem(c, showAgent) {
@@ -576,11 +579,14 @@ function renderAgent(main, aid) {
       ${a.driveEmail ? `<div>درايف: <span dir="ltr">${esc(a.driveEmail)}</span></div>` : ''}
       ${a.loginEmail ? `<div>دخول: <span dir="ltr">${esc(a.loginEmail)}</span></div>` : ''}
     </div>` : ''}
+    ${isAdmin() ? `<div class="adm-row"><button class="btn soft sm" id="editAgBtn">تعديل الوكيل</button><button class="btn red sm" id="delAgBtn">حذف الوكيل</button></div>` : ''}
     <div id="cardsList">${cards.length ? cards.map(c => cardItem(c, false)).join('') : `<div class="empty"><b>مفيش كروت</b>ضيف كارت واكتب الأمر وقواعده.</div>`}</div>
     ${isAdmin() ? `<button class="add-btn" id="addCardBtn">+ إنشاء كارت</button>` : ''}`;
   $$('#cardsList .oc').forEach(el => el.onclick = () => location.hash = '#/c/' + el.dataset.card);
   const btn = $('#addCardBtn');
   if (btn) btn.onclick = () => openNewCard(aid);
+  const ea = $('#editAgBtn'); if (ea) ea.onclick = () => openEditAgent(a);
+  const da = $('#delAgBtn'); if (da) da.onclick = () => confirmDeleteAgent(a);
 }
 
 function renderCard(main, cid) {
@@ -603,6 +609,7 @@ function renderCard(main, cid) {
       <div class="oc-top"><span class="oc-time">اللي اتعمل</span></div>
       <p class="oc-text">${esc(c.agentNote || 'لسه الوكيل مكتبش حاجة')}</p>
       ${c.reviewNote ? `<div class="oc-note bad">${esc(c.reviewNote)}</div>` : ''}
+      ${isAdmin() ? `<div class="adm-row" style="margin-top:10px"><button class="btn soft sm" id="editCardBtn">تعديل الكارت</button><button class="btn red sm" id="delCardBtn">حذف الكارت</button></div>` : ''}
       <div class="oc-actions">
         ${c.status === 'new' || c.status === 'fix' ? `<button class="btn soft" id="markDone">علّم «تم التنفيذ»</button>` : ''}
         ${canReview && c.status === 'done' ? `<button class="btn green" id="approve">تم</button><button class="btn red" id="needsFix">محتاج مراجعة</button>` : ''}
@@ -615,6 +622,8 @@ function renderCard(main, cid) {
   if (ap) ap.onclick = () => patchCard(c.id, { status: 'done', reviewed: true });
   const nf = $('#needsFix');
   if (nf) nf.onclick = () => openNeedsFix(c);
+  const ec = $('#editCardBtn'); if (ec) ec.onclick = () => openEditCard(c);
+  const dc = $('#delCardBtn'); if (dc) dc.onclick = () => confirmDeleteCard(c);
 }
 
 function renderOrders(main) {
@@ -1298,6 +1307,217 @@ function openNewAgent(sectionId) {
     }
   };
 }
+
+/* ---------- تعديل وحذف (أدمن بس) ---------- */
+function wirePhoto(inputSel, previewSel, setter) {
+  const inp = $(inputSel);
+  if (!inp) return;
+  inp.onchange = (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const img = new Image();
+    const reader = new FileReader();
+    reader.onload = () => {
+      img.onload = () => {
+        const size = 256;
+        const c = document.createElement('canvas');
+        c.width = size; c.height = size;
+        const ctx = c.getContext('2d');
+        const m = Math.min(img.width, img.height);
+        ctx.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, size, size);
+        const data = c.toDataURL('image/jpeg', 0.82);
+        setter(data);
+        const pv = $(previewSel);
+        if (pv) pv.innerHTML = `<img src="${data}" style="width:64px;height:64px;border-radius:50%;object-fit:cover">`;
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(f);
+  };
+}
+
+async function delDoc(coll, id) {
+  if (state.mode === 'cloud' && fb) {
+    await fb.fsMod.deleteDoc(fb.fsMod.doc(fb.db, coll, id));
+  }
+}
+
+async function delAccountDoc(email) {
+  if (!email || state.mode !== 'cloud' || !fb) return;
+  const id = String(email).split('@')[0].toLowerCase();
+  try { await fb.fsMod.deleteDoc(fb.fsMod.doc(fb.db, 'accounts', id)); } catch (e) { console.warn('acc del', e); }
+}
+
+function openEditSection(sec) {
+  openSheet('تعديل القسم', `
+    <label class="fld"><span>اسم القسم</span><input id="edSecName" value="${esc(sec.name)}"></label>
+    <button class="btn primary" id="saveSecEdit">احفظ التعديل</button>
+    <div id="edSecRes"></div>`);
+  $('#saveSecEdit').onclick = async () => {
+    const n = $('#edSecName').value.trim();
+    if (!n) return;
+    const btn = $('#saveSecEdit'); btn.disabled = true; btn.textContent = 'بيحفظ…';
+    try {
+      if (state.mode === 'cloud' && fb) {
+        await fb.fsMod.updateDoc(fb.fsMod.doc(fb.db, 'sections', sec.id), { name: n, updatedAt: Date.now() });
+      } else {
+        const x = state.sections.find(y => y.id === sec.id);
+        if (x) x.name = n;
+      }
+      closeSheet(); render();
+    } catch (e) {
+      $('#edSecRes').innerHTML = '<p class="login-err">' + esc(String(e.message || e)) + '</p>';
+      btn.disabled = false; btn.textContent = 'احفظ التعديل';
+    }
+  };
+}
+
+function confirmDeleteSection(sec) {
+  const ags = state.agents.filter(a => a.sectionId === sec.id);
+  const cards = state.cards.filter(c => c.sectionId === sec.id);
+  openSheet('حذف القسم', `
+    <div class="oc-note bad" style="margin-bottom:12px">
+      هتحذف قسم «${esc(sec.name)}» وكل اللي جواه:
+      <b>${ar2(ags.length)} وكيل</b> و<b>${ar2(cards.length)} كارت</b>، وحسابات الدخول بتاعة الوكلاء دول.
+      الحذف مفيش رجوع فيه.
+    </div>
+    <button class="btn red" id="doDelSec">أيوه، احذف القسم وكل اللي جواه</button>
+    <button class="btn soft" data-close="1" style="margin-top:8px">إلغاء</button>
+    <div id="delSecRes"></div>`);
+  const btn = $('#doDelSec');
+  btn.onclick = async () => {
+    btn.disabled = true; btn.textContent = 'بيحذف…';
+    try {
+      for (const c of cards) await delDoc('cards', c.id);
+      for (const a of ags) { await delDoc('agents', a.id); if (a.loginEmail) await delAccountDoc(a.loginEmail); }
+      await delDoc('sections', sec.id);
+      if (state.mode !== 'cloud') {
+        state.cards = state.cards.filter(c => c.sectionId !== sec.id);
+        state.agents = state.agents.filter(a => a.sectionId !== sec.id);
+        state.sections = state.sections.filter(x => x.id !== sec.id);
+      }
+      closeSheet();
+      location.hash = '#/d/' + sec.directorId;
+    } catch (e) {
+      $('#delSecRes').innerHTML = '<p class="login-err">' + esc(String(e.message || e)) + '</p>';
+      btn.disabled = false; btn.textContent = 'أيوه، احذف القسم وكل اللي جواه';
+    }
+  };
+}
+
+function openEditAgent(a) {
+  openSheet('تعديل الوكيل', `
+    <label class="fld"><span>الاسم</span><input id="eaName" value="${esc(a.name || '')}"></label>
+    <label class="fld"><span>صورة الوكيل</span><input id="eaPhoto" type="file" accept="image/*" style="padding:10px"></label>
+    <div id="eaPrev" style="margin:-4px 0 10px">${a.photo ? `<img src="${esc(a.photo)}" style="width:64px;height:64px;border-radius:50%;object-fit:cover">` : ''}</div>
+    <label class="fld"><span>وصف شغله</span><textarea id="eaRole">${esc(a.role || '')}</textarea></label>
+    <label class="fld"><span>إيميل الدرايف</span><input id="eaDrive" dir="ltr" value="${esc(a.driveEmail || '')}"></label>
+    <label class="fld"><span>إيميل الدخول</span><input id="eaLogin" dir="ltr" value="${esc(a.loginEmail || '')}"></label>
+    <label class="fld"><span>كلمة السر</span><input id="eaPass" type="text" dir="ltr" placeholder="سيبها فاضية لو مش عايز تغيّرها"></label>
+    <button class="btn primary" id="saveAgEdit">احفظ التعديل</button>
+    <div id="eaRes"></div>`);
+  let photo = a.photo || '';
+  wirePhoto('#eaPhoto', '#eaPrev', (d) => { photo = d; });
+  $('#saveAgEdit').onclick = async () => {
+    const name = $('#eaName').value.trim();
+    const role = $('#eaRole').value.trim();
+    const drive = $('#eaDrive').value.trim();
+    let login = $('#eaLogin').value.trim().toLowerCase();
+    const pass = $('#eaPass').value.trim();
+    if (login && !login.includes('@')) login += '@elsherka.com';
+    if (!name) return;
+    const btn = $('#saveAgEdit'); btn.disabled = true; btn.textContent = 'بيحفظ…';
+    try {
+      if (login && pass && state.mode === 'cloud') {
+        const r = await authRest('signUp', { email: login, password: pass, returnSecureToken: true });
+        if (!r.ok && r.code !== 'EMAIL_EXISTS') throw new Error('مقدرتش أعمل حساب الدخول: ' + r.code);
+      }
+      const patch = { name, role, photo, driveEmail: drive, loginEmail: login, updatedAt: Date.now() };
+      if (state.mode === 'cloud' && fb) {
+        await fb.fsMod.updateDoc(fb.fsMod.doc(fb.db, 'agents', a.id), patch);
+      } else {
+        Object.assign(a, patch);
+      }
+      closeSheet(); render();
+    } catch (e) {
+      $('#eaRes').innerHTML = '<p class="login-err">' + esc(String(e.message || e)) + '</p>';
+      btn.disabled = false; btn.textContent = 'احفظ التعديل';
+    }
+  };
+}
+
+function confirmDeleteAgent(a) {
+  const cards = state.cards.filter(c => c.agentId === a.id);
+  openSheet('حذف الوكيل', `
+    <div class="oc-note bad" style="margin-bottom:12px">
+      هتحذف الوكيل «${esc(a.name)}» و<b>${ar2(cards.length)} كارت</b> بتاعه${a.loginEmail ? '، وكمان حسابه في التطبيق (' + esc(a.loginEmail) + ') هيتقفل' : ''}.
+      الحذف مفيش رجوع فيه.
+    </div>
+    <button class="btn red" id="doDelAg">أيوه، احذف الوكيل</button>
+    <button class="btn soft" data-close="1" style="margin-top:8px">إلغاء</button>
+    <div id="delAgRes"></div>`);
+  const btn = $('#doDelAg');
+  btn.onclick = async () => {
+    btn.disabled = true; btn.textContent = 'بيحذف…';
+    try {
+      for (const c of cards) await delDoc('cards', c.id);
+      if (a.loginEmail) await delAccountDoc(a.loginEmail);
+      await delDoc('agents', a.id);
+      if (state.mode !== 'cloud') {
+        state.cards = state.cards.filter(c => c.agentId !== a.id);
+        state.agents = state.agents.filter(x => x.id !== a.id);
+      }
+      closeSheet();
+      location.hash = '#/s/' + a.sectionId;
+    } catch (e) {
+      $('#delAgRes').innerHTML = '<p class="login-err">' + esc(String(e.message || e)) + '</p>';
+      btn.disabled = false; btn.textContent = 'أيوه، احذف الوكيل';
+    }
+  };
+}
+
+function openEditCard(c) {
+  openSheet('تعديل الكارت', `
+    <label class="fld"><span>الأمر</span><input id="ecOrder" value="${esc(c.order || '')}"></label>
+    <label class="fld"><span>قواعد الكارت</span><textarea id="ecRules">${esc(c.rules || '')}</textarea></label>
+    <button class="btn primary" id="saveCardEdit">احفظ التعديل</button>
+    <div id="ecRes"></div>`);
+  $('#saveCardEdit').onclick = async () => {
+    const o = $('#ecOrder').value.trim();
+    const r = $('#ecRules').value.trim();
+    if (!o) return;
+    const btn = $('#saveCardEdit'); btn.disabled = true; btn.textContent = 'بيحفظ…';
+    try { await patchCard(c.id, { order: o, rules: r }); closeSheet(); render(); }
+    catch (e) { $('#ecRes').innerHTML = '<p class="login-err">' + esc(String(e.message || e)) + '</p>'; btn.disabled = false; btn.textContent = 'احفظ التعديل'; }
+  };
+}
+
+function confirmDeleteCard(c) {
+  openSheet('حذف الكارت', `
+    <div class="oc-note bad" style="margin-bottom:12px">
+      هتحذف الكارت «${esc((c.order || '').slice(0, 60))}» نهائيًا. مفيش رجوع.
+    </div>
+    <button class="btn red" id="doDelCard">أيوه، احذف الكارت</button>
+    <button class="btn soft" data-close="1" style="margin-top:8px">إلغاء</button>
+    <div id="delCardRes"></div>`);
+  const btn = $('#doDelCard');
+  btn.onclick = async () => {
+    btn.disabled = true; btn.textContent = 'بيحذف…';
+    try {
+      if (state.mode === 'cloud' && fb) {
+        await fb.fsMod.deleteDoc(fb.fsMod.doc(fb.db, 'cards', c.id));
+      } else {
+        state.cards = state.cards.filter(x => x.id !== c.id);
+      }
+      closeSheet();
+      if (history.length > 1) history.back(); else location.hash = '#/orders';
+    } catch (e) {
+      $('#delCardRes').innerHTML = '<p class="login-err">' + esc(String(e.message || e)) + '</p>';
+      btn.disabled = false; btn.textContent = 'أيوه، احذف الكارت';
+    }
+  };
+}
+
 
 function openNeedsFix(card) {
   openSheet('محتاج مراجعة', `
