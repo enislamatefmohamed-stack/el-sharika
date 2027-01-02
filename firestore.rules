@@ -20,8 +20,18 @@ service cloud.firestore {
     function me() {
       return get(accRef()).data;
     }
+    function perms() {
+      return me().get('perms', {});
+    }
+    function isAgentAcc() {
+      return approved() && perms().get('agents', {}).size() > 0;
+    }
     function pageLevel(p) {
-      return (approved() && 'perms' in me() && 'pages' in me().perms && p in me().perms.pages) ? me().perms.pages[p] : 'none';
+      return isAdmin() ? 'write'
+        : (!approved() ? 'none'
+          : (perms().get('pages', {}).get(p, '') != ''
+            ? perms().get('pages', {}).get(p, '')
+            : (isAgentAcc() ? (p == 'orders' ? 'write' : (p == 'accounts' ? 'none' : 'read')) : 'none')));
     }
     function canPage(p) {
       return isAdmin() || pageLevel(p) != 'none';
@@ -52,7 +62,9 @@ service cloud.firestore {
       return approved() ? me().get('perms', {}).get('agents', {}).get(a, 'none') : 'none';
     }
     function agentCardsOwn(a) {
-      return approved() ? me().get('perms', {}).get('agentCards', {}).get(a, 'none') : 'none';
+      return approved()
+        ? (perms().get('agentCards', {}).get(a, '') != '' ? perms().get('agentCards', {}).get(a, '') : agentOwn(a))
+        : 'none';
     }
     function canAgent(a) {
       return isAdmin() || (approved() && agentOwn(a) != 'none');
@@ -76,6 +88,7 @@ service cloud.firestore {
     }
     match /agents/{a} {
       allow read: if isAdmin() || (approved() && (canAgent(a) || canSection(resource.data.get('sectionId',''))));
+      allow list: if isAdmin() || (approved() && canAnyPage());
       allow create, update, delete: if isAdmin();
     }
     match /cards/{c} {

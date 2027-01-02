@@ -124,6 +124,14 @@ function myPerms() {
   if (p.agents && typeof p.agents === 'object') Object.keys(p.agents).forEach(k => agents[k] = normLevel(p.agents[k]));
   const agentCards = {};
   if (p.agentCards && typeof p.agentCards === 'object') Object.keys(p.agentCards).forEach(k => agentCards[k] = normLevel(p.agentCards[k]));
+  // افتراضي لحساب الوكيل: الرئيسية/الغرفة/الحالة قراءة، الطلبات قراءة وكتابة، الحسابات ممنوع، وكروته زي وكيله
+  const agentKeys = Object.keys(agents);
+  if (agentKeys.length || Object.keys(agentCards).length) {
+    ALL_PAGES().forEach(k => {
+      if (!pages[k] || pages[k] === 'none') pages[k] = k === 'orders' ? 'write' : (k === 'accounts' ? 'none' : 'read');
+    });
+    agentKeys.forEach(k => { if (!agentCards[k] || agentCards[k] === 'none') agentCards[k] = agents[k]; });
+  }
   return { pages, sectionsAll: normLevel(p.sectionsAll === true ? 'write' : p.sectionsAll), sections, agents, agentCards };
 }
 function pageLevel(page) { return myPerms().pages[page] || 'none'; }
