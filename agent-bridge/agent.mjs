@@ -71,6 +71,7 @@ function fromFs(fields) {
     else if ('doubleValue' in v) out[k] = v.doubleValue;
     else if ('booleanValue' in v) out[k] = v.booleanValue;
     else if ('timestampValue' in v) out[k] = v.timestampValue;
+    else if ('mapValue' in v) out[k] = fromFs((v.mapValue && v.mapValue.fields) || {});
     else out[k] = v;
   }
   return out;
