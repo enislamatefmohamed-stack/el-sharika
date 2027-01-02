@@ -669,7 +669,7 @@ function renderSection(main, sid) {
     el.innerHTML = `
       ${av}
       <div class="card-body">
-        <div class="card-name">${esc(a.name)}</div>
+        <div class="card-name">${esc(a.name || 'وكيل')}</div>
         <div class="card-role">${esc(a.role || '')}</div>
       </div>
       <div class="card-meta">${chip}<span class="chev"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></span></div>`;
@@ -1474,7 +1474,7 @@ function renderRoom(main) {
 
     // الشخص — أفاتار كامل
     const px = x, py = y - h * 0.66;
-    const bodyColor = d.kind === 'director' ? d.color : colorFor(d.agent.name);
+    const bodyColor = d.kind === 'director' ? d.color : colorFor(d.agent.name || d.agent.id || 'وكيل');
     const hr = d.kind === 'director' ? 13 : 14;      // نص قطر الراس
     const bw = hr * 2.1, bh = hr * 2.9;              // عرض وطول الجسم
     const topY = py + hr * 0.75;
@@ -1529,7 +1529,7 @@ function renderRoom(main) {
     ctx.font = '700 13px Cairo, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'top';
     ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 6;
-    ctx.fillText(d.kind === 'director' ? d.name + ' · مدير' : d.agent.name, x, y + h / 2 + 30);
+    ctx.fillText(d.kind === 'director' ? d.name + ' · مدير' : (d.agent.name || 'وكيل'), x, y + h / 2 + 30);
     ctx.shadowBlur = 0;
 
     // نقطة الحالة
