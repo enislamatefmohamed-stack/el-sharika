@@ -1,0 +1,40 @@
+name: backup-firestore
+on:
+  schedule:
+    - cron: '0 2 * * *'   # كل يوم ٢:٠٠ صباحًا UTC = ٤:٠٠ ص بتوقيت القاهرة
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Export Firestore to JSON
+        env:
+          FIREBASE_BACKUP_EMAIL: backup@elsherka.com
+          FIREBASE_BACKUP_PASSWORD: ${{ secrets.FIREBASE_BACKUP_PASSWORD }}
+        run: node scripts/backup.mjs
+      - name: Keep artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: firestore-backup
+          path: backup/
+          retention-days: 90
+      - name: Push to private backup repo
+        if: ${{ secrets.BACKUP_REPO_TOKEN != '' }}
+        env:
+          TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
+        run: |
+          cd backup
+          git init -q
+          git config user.email "backup@elsherka.com"
+          git config user.name "el-sharika backup"
+          git add -A
+          git commit -q -m "backup $(date -u +%Y-%m-%d)" || echo "nothing new"
+          git branch -M main
+          git remote add origin https://x-access-token:${TOKEN}@github.com/enislamatefmohamed-stack/el-sharika-backups.git
+          git push -q -f origin main

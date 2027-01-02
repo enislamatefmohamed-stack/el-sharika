@@ -23,8 +23,11 @@ service cloud.firestore {
     function perms() {
       return me().get('perms', {});
     }
+    function myAgentId() {
+      return approved() ? me().get('agentId', '') : '';
+    }
     function isAgentAcc() {
-      return approved() && perms().get('agents', {}).size() > 0;
+      return approved() && (perms().get('agents', {}).size() > 0 || myAgentId() != '');
     }
     function pageLevel(p) {
       return isAdmin() ? 'write'
@@ -59,7 +62,9 @@ service cloud.firestore {
       return secLevel(s) == 'write';
     }
     function agentOwn(a) {
-      return approved() ? me().get('perms', {}).get('agents', {}).get(a, 'none') : 'none';
+      return approved()
+        ? (perms().get('agents', {}).get(a, '') != '' ? perms().get('agents', {}).get(a, '') : (myAgentId() == a ? 'write' : 'none'))
+        : 'none';
     }
     function agentCardsOwn(a) {
       return approved()
@@ -120,7 +125,12 @@ service cloud.firestore {
     }
     match /accounts/{id} {
       allow read: if isAdmin() || (approved() && id == myId());
-      allow create: if isAdmin();
+      // الوكيل يقدر يعمل مستند حسابه هو بس، ولو إيميل الدخول بتاع الوكيل = إيميله في Auth
+      allow create: if isAdmin() || (signed() && id == myId()
+        && request.resource.data.get('kind', '') == 'agent'
+        && request.resource.data.get('agentId', '') != ''
+        && get(/databases/$(database)/documents/agents/$(request.resource.data.get('agentId', ''))).data.get('loginEmail', '') == request.auth.token.email
+        && request.resource.data.keys().hasOnly(['email', 'name', 'kind', 'agentId', 'existsInAuth', 'createdAt']));
       allow update: if isAdmin() || (approved() && id == myId() &&
         request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['email','name','lastSeenAt','hasPassword','existsInAuth','existsCheckedAt','createdAt','kind','directorId','role']));
@@ -149,6 +159,10 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create: if approved();
       allow update, delete: if false;
+    }
+    // حساب النسخ الاحتياطي — قراءة فقط لكل حاجة (للتصدير اليومي)
+    match /{doc=**} {
+      allow read: if signed() && request.auth.token.email == 'backup@elsherka.com';
     }
     match /{document=**} {
       allow read, write: if false;
