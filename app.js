@@ -19,6 +19,14 @@ const DIRECTORS = [
   { id: 'idris', name: 'إدريس', role: 'مساحة جديدة',              color: '#0ea5e9' }
 ];
 
+const PAGES = [
+  { id: 'home',     label: 'الرئيسية' },
+  { id: 'orders',   label: 'الطلبات' },
+  { id: 'status',   label: 'الحالة' },
+  { id: 'accounts', label: 'الحسابات' },
+  { id: 'room',     label: 'الغرفة' }
+];
+
 const ST = {
   new:     { label: 'جديد',        cls: 'new' },
   working: { label: 'شغال',        cls: 'working' },
@@ -76,6 +84,7 @@ const state = {
   chat: [],
   route: { name: 'home', params: {} },
   filter: 'all',
+  perms: null,          // { pages:[], sectionsAll:bool, sections:[] } — للأدمن null = كل حاجة
   loaded: false
 };
 
@@ -87,6 +96,40 @@ const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const isAdmin = () => state.mode === 'demo' || (state.user && state.user.email === ADMIN_EMAIL);
+
+/* ---------- الصلاحيات ---------- */
+const ALL_PAGES = () => PAGES.map(p => p.id);
+function myPerms() {
+  if (isAdmin()) return { pages: ALL_PAGES(), sectionsAll: true, sections: [] };
+  return state.perms || { pages: [], sectionsAll: false, sections: [] };
+}
+function can(page) {
+  if (isAdmin()) return true;
+  return myPerms().pages.indexOf(page) >= 0;
+}
+function canSection(sid) {
+  if (isAdmin()) return true;
+  const p = myPerms();
+  if (p.sectionsAll) return true;
+  return (p.sections || []).indexOf(sid) >= 0;
+}
+function visibleSections() { return state.sections.filter(s => canSection(s.id)); }
+function visibleCards() { return state.cards.filter(c => canSection(c.sectionId)); }
+function pageOfRoute(r) {
+  if (r.name === 'orders') return 'orders';
+  if (r.name === 'status') return 'status';
+  if (r.name === 'accounts') return 'accounts';
+  if (r.name === 'room') return 'room';
+  return 'home';
+}
+function applyTabs() {
+  $$('.tab').forEach(t => {
+    const pg = t.dataset.tab === 'home' ? 'home' : t.dataset.tab;
+    t.classList.toggle('hidden', !can(pg));
+  });
+  const fab = $('#chatFab');
+  if (fab) fab.classList.toggle('hidden', !can('room'));
+}
 const director = (id) => DIRECTORS.find(d => d.id === id) || DIRECTORS[0];
 const agentById = (id) => state.agents.find(a => a.id === id);
 
@@ -150,47 +193,89 @@ function localSave() {
 /* ---------- عمليات البيانات ---------- */
 async function loadCloud() {
   const { fsMod, db } = fb;
-  const { collection, onSnapshot, query, orderBy } = fsMod;
+  const { collection, onSnapshot, query, where, documentId } = fsMod;
+  const p = myPerms();
+  const ids = isAdmin() || p.sectionsAll ? null : (p.sections || []).slice(0, 60);
+  const chunks = [];
+  if (ids) { for (let i = 0; i < ids.length; i += 10) chunks.push(ids.slice(i, i + 10)); }
 
-  onSnapshot(query(collection(db, 'sections')), snap => {
-    const list = [];
-    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+  function watch(queries, onList) {
+    const acc = new Map();
+    if (!queries.length) { onList([]); return; }
+    queries.forEach(qy => onSnapshot(qy, snap => {
+      snap.docChanges().forEach(ch => {
+        if (ch.type === 'removed') acc.delete(ch.doc.id);
+        else acc.set(ch.doc.id, { id: ch.doc.id, ...ch.doc.data() });
+      });
+      onList(Array.from(acc.values()));
+    }, err => console.warn('query', err)));
+  }
+
+  const sectionQ = ids ? chunks.map(ch => query(collection(db, 'sections'), where(documentId(), 'in', ch))) : [query(collection(db, 'sections'))];
+  watch(sectionQ, list => {
     state.sections = list.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
     render();
-  }, err => console.warn('sections', err));
+  });
 
-  onSnapshot(query(collection(db, 'agents')), snap => {
-    const list = [];
-    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+  const agentQ = ids ? chunks.map(ch => query(collection(db, 'agents'), where('sectionId', 'in', ch))) : [query(collection(db, 'agents'))];
+  watch(agentQ, list => {
     state.agents = list.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
     render();
-  }, err => console.warn('agents', err));
+  });
 
-  onSnapshot(query(collection(db, 'cards'), orderBy('createdAt', 'desc')), snap => {
-    const list = [];
-    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-    state.cards = list;
+  const cardQ = ids ? chunks.map(ch => query(collection(db, 'cards'), where('sectionId', 'in', ch))) : [query(collection(db, 'cards'))];
+  watch(cardQ, list => {
+    state.cards = list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     render();
-  }, err => console.warn('cards', err));
+  });
 
-  onSnapshot(query(collection(db, 'accounts')), snap => {
-    const list = [];
-    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-    if (list.length) {
-      state.accounts = list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  if (isAdmin()) {
+    onSnapshot(query(collection(db, 'accounts')), snap => {
+      const list = [];
+      snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+      if (list.length) {
+        state.accounts = list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      } else {
+        state.accounts = ACCOUNTS_SEED.map(a => ({ ...a, createdAt: Date.now() }));
+        seedAccounts();
+      }
+      render();
+    }, err => console.warn('accounts', err));
+  }
+
+  if (can('room')) {
+    onSnapshot(query(collection(db, 'chat')), snap => {
+      const list = [];
+      snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+      state.chat = list.sort((a, b) => (a.at || 0) - (b.at || 0));
+      renderChat();
+    }, err => console.warn('chat', err));
+  }
+}
+
+async function loadMyPerms(user) {
+  state.perms = null;
+  if (state.mode !== 'cloud' || !fb || !user) return;
+  if (isAdmin()) return;
+  const { fsMod, db } = fb;
+  const id = user.email.split('@')[0];
+  try {
+    const snap = await fsMod.getDoc(fsMod.doc(db, 'accounts', id));
+    if (snap.exists()) {
+      const d = snap.data();
+      state.perms = {
+        pages: Array.isArray(d.perms && d.perms.pages) ? d.perms.pages : [],
+        sectionsAll: !!(d.perms && d.perms.sectionsAll),
+        sections: Array.isArray(d.perms && d.perms.sections) ? d.perms.sections : []
+      };
+      state.accounts = [{ id, ...d }];
     } else {
-      state.accounts = ACCOUNTS_SEED.map(a => ({ ...a, createdAt: Date.now() }));
-      seedAccounts();
+      state.perms = { pages: [], sectionsAll: false, sections: [] };
     }
-    render();
-  }, err => console.warn('accounts', err));
-
-  onSnapshot(query(collection(db, 'chat'), orderBy('at', 'asc')), snap => {
-    const list = [];
-    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-    state.chat = list;
-    renderChat();
-  }, err => console.warn('chat', err));
+  } catch (e) {
+    console.warn('perms', e);
+    state.perms = { pages: [], sectionsAll: false, sections: [] };
+  }
 }
 
 async function seedAccounts() {
@@ -286,7 +371,13 @@ function render() {
   const main = $('#main');
   if (!main) return;
   const r = state.route;
-  $$('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === (r.name === 'orders' ? 'orders' : r.name === 'status' ? 'status' : r.name === 'accounts' ? 'accounts' : r.name === 'room' ? 'room' : 'home')));
+  applyTabs();
+  if (!can(pageOfRoute(r))) {
+    if (location.hash !== '#/home') { location.replace('#/home'); return; }
+    state.route = { name: 'home', params: {} };
+  }
+  const r2 = state.route;
+  $$('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === pageOfRoute(r2)));
 
   if (r.name === 'home') renderHome(main);
   else if (r.name === 'director') renderDirector(main, r.params.id);
@@ -301,9 +392,10 @@ function render() {
 }
 
 function directorStats(did) {
-  const sections = state.sections.filter(x => x.directorId === did);
-  const agents = state.agents.filter(a => a.directorId === did);
-  const cards = state.cards.filter(c => c.directorId === did);
+  const vis = visibleSections().map(s => s.id);
+  const sections = state.sections.filter(x => x.directorId === did && vis.indexOf(x.id) >= 0);
+  const agents = state.agents.filter(a => a.directorId === did && vis.indexOf(a.sectionId) >= 0);
+  const cards = visibleCards().filter(c => c.directorId === did);
   const open = cards.filter(c => c.status === 'new' || c.status === 'working').length;
   const review = cards.filter(c => c.status === 'fix').length;
   return { sections, agents, cards, open, review };
@@ -317,6 +409,7 @@ function renderHome(main) {
   const wrap = $('#dirList');
   DIRECTORS.forEach(d => {
     const s = directorStats(d.id);
+    if (!isAdmin() && !myPerms().sectionsAll && !s.sections.length) return;
     const openN = s.cards.filter(c => c.status === 'new' || c.status === 'working').length;
     const chip = s.review ? `<span class="chip fix"><i></i>${ar2(s.review)} للمراجعة</span>`
       : openN ? `<span class="chip working"><i></i>${ar2(openN)} شغال</span>`
@@ -337,8 +430,8 @@ function renderHome(main) {
 function renderDirector(main, did) {
   const d = director(did);
   setSubtitle('أقسام ' + d.name);
-  const secs = state.sections.filter(x => x.directorId === did);
-  const agents = state.agents.filter(a => a.directorId === did);
+  const secs = visibleSections().filter(x => x.directorId === did);
+  const agents = state.agents.filter(a => a.directorId === did && canSection(a.sectionId));
   main.innerHTML = `
     <div class="page-head"><div><h1 class="page-title">أقسام ${esc(d.name)}</h1><div class="page-sub">${ar2(secs.length)} قسم · ${ar2(agents.length)} وكيل</div></div></div>
     <div id="secList"></div>
@@ -374,6 +467,7 @@ function renderDirector(main, did) {
 function renderSection(main, sid) {
   const sec = state.sections.find(x => x.id === sid);
   if (!sec) { main.innerHTML = '<div class="empty">القسم مش موجود</div>'; return; }
+  if (!canSection(sid)) { main.innerHTML = '<div class="empty"><b>مش مسموح</b>مفيش صلاحية على القسم ده.</div>'; return; }
   const d = director(sec.directorId);
   setSubtitle(sec.name);
   const agents = state.agents.filter(a => a.sectionId === sid);
@@ -427,6 +521,7 @@ function cardItem(c, showAgent) {
 function renderAgent(main, aid) {
   const a = agentById(aid);
   if (!a) { main.innerHTML = '<div class="empty">الوكيل مش موجود</div>'; return; }
+  if (!canSection(a.sectionId)) { main.innerHTML = '<div class="empty"><b>مش مسموح</b>مفيش صلاحية على الوكيل ده.</div>'; return; }
   const sec = state.sections.find(x => x.id === a.sectionId);
   setSubtitle(a.name);
   const cards = state.cards.filter(c => c.agentId === aid);
@@ -453,6 +548,7 @@ function renderAgent(main, aid) {
 function renderCard(main, cid) {
   const c = state.cards.find(x => x.id === cid);
   if (!c) { main.innerHTML = '<div class="empty">الكارت مش موجود</div>'; return; }
+  if (!canSection(c.sectionId)) { main.innerHTML = '<div class="empty"><b>مش مسموح</b>مفيش صلاحية على الكارت ده.</div>'; return; }
   const st = ST[c.status] || ST.new;
   setSubtitle('مراجعة الشغل');
   const canReview = isAdmin() && c.status !== 'new';
@@ -486,10 +582,10 @@ function renderCard(main, cid) {
 function renderOrders(main) {
   setSubtitle('الطلبات');
   const f = state.filter;
-  const list = state.cards.filter(c => f === 'all' ? true : c.status === f);
+  const list = visibleCards().filter(c => f === 'all' ? true : c.status === f);
   const chips = [['all', 'الكل'], ['new', 'جديد'], ['working', 'شغال'], ['done', 'تم التنفيذ'], ['fix', 'محتاج مراجعة']];
   main.innerHTML = `
-    <div class="page-head"><div><h1 class="page-title">الطلبات</h1><div class="page-sub">${ar2(state.cards.length)} كارت في الشركة</div></div></div>
+    <div class="page-head"><div><h1 class="page-title">الطلبات</h1><div class="page-sub">${ar2(visibleCards().length)} كارت في الشركة</div></div></div>
     <div class="filters">${chips.map(([k, l]) => `<button class="filter ${f === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
     <div id="ordList">${list.length ? list.map(c => cardItem(c, true)).join('') : `<div class="empty"><b>مفيش حاجة هنا</b>جرّب فلتر تاني.</div>`}</div>`;
   $$('.filter').forEach(b => b.onclick = () => { state.filter = b.dataset.f; render(); });
@@ -544,18 +640,25 @@ function renderAccounts(main) {
         </div>
         <div class="card-meta"><span class="chip ${st.cls}"><i></i>${st.label}</span></div>
       </div>
-      ${isAdmin() ? `<button class="btn soft" data-setpass="${esc(a.id)}" style="margin-top:12px;padding:11px;font-size:13px">تعيين كلمة سر</button>` : ''}`;
+      ${isAdmin() ? `<div style="display:flex;gap:8px;margin-top:12px">
+        <button class="btn soft" data-setpass="${esc(a.id)}" style="flex:1;padding:11px;font-size:13px">تعيين كلمة سر</button>
+        <button class="btn soft" data-perms="${esc(a.id)}" style="flex:1;padding:11px;font-size:13px">الصلاحيات</button>
+      </div>` : ''}`;
     wrap.appendChild(el);
   });
   $$('[data-setpass]').forEach(b => b.onclick = () => {
     const acc = state.accounts.find(x => x.id === b.dataset.setpass);
     if (acc) openSetPassword(acc);
   });
+  $$('[data-perms]').forEach(b => b.onclick = () => {
+    const acc = state.accounts.find(x => x.id === b.dataset.perms);
+    if (acc) openPerms(acc);
+  });
   const nb = $('#newAccBtn');
   if (nb) nb.onclick = openNewAccount;
 
   // تحقق حقيقي من وجود كل حساب في Firebase Auth
-  accs.forEach(a => {
+  if (isAdmin()) accs.forEach(a => {
     const stale = a.existsCheckedAt ? (Date.now() - a.existsCheckedAt > 86400000) : true;
     if (a.existsInAuth === undefined || stale) checkAccountExistence(a);
   });
@@ -578,6 +681,59 @@ async function authRest(path, body) {
   });
   const j = await res.json().catch(() => ({}));
   return { ok: res.ok, j, code: (j.error && j.error.message) || '' };
+}
+
+function openPerms(acc) {
+  const isTheAdmin = acc.email === ADMIN_EMAIL;
+  const p = acc.perms || {};
+  const pages = Array.isArray(p.pages) ? p.pages : [];
+  const sectionsAll = p.sectionsAll !== false;
+  const secs = Array.isArray(p.sections) ? p.sections : [];
+  const secRows = state.sections.map(s => `
+    <label class="perm-row"><input type="checkbox" data-sec="${esc(s.id)}" ${!sectionsAll && secs.indexOf(s.id) >= 0 ? 'checked' : ''} ${sectionsAll ? 'disabled' : ''}>
+      <span>${esc(s.name)} <span class="muted">· ${esc(director(s.directorId).name)}</span></span></label>`).join('');
+  openSheet('صلاحيات — ' + (acc.name || acc.email), `
+    <p class="page-sub" dir="ltr" style="text-align:right;margin:0 2px 12px">${esc(acc.email || '')}</p>
+    ${isTheAdmin ? '<div class="oc-note" style="margin-bottom:12px">الأدمن عنده كل الصفحات وكل الأقسام دايمًا، ومينفعش تتقفل.</div>' : ''}
+    <div class="perm-title">الصفحات</div>
+    <div class="perm-group">
+      ${PAGES.map(pg => `<label class="perm-row"><input type="checkbox" data-page="${pg.id}" ${isTheAdmin || pages.indexOf(pg.id) >= 0 ? 'checked' : ''} ${isTheAdmin ? 'disabled' : ''}>
+        <span>${pg.label}</span></label>`).join('')}
+    </div>
+    <div class="perm-title">الأقسام</div>
+    <div class="perm-group">
+      <label class="perm-row"><input type="checkbox" id="permAll" ${isTheAdmin || sectionsAll ? 'checked' : ''} ${isTheAdmin ? 'disabled' : ''}>
+        <span>كل الأقسام <span class="muted">(وأي قسم جديد)</span></span></label>
+      <div id="secPerms">${secRows || '<div class="muted" style="padding:10px 4px">مفيش أقسام لسه</div>'}</div>
+    </div>
+    <button class="btn primary" id="savePerms" style="margin-top:14px" ${isTheAdmin ? 'disabled' : ''}>احفظ الصلاحيات</button>
+    <div id="permsRes"></div>`);
+
+  const allBox = $('#permAll');
+  const toggleSecs = () => $$('[data-sec]').forEach(x => { x.disabled = allBox.checked; });
+  if (allBox) allBox.onchange = toggleSecs;
+  toggleSecs();
+
+  const btn = $('#savePerms');
+  if (!btn || isTheAdmin) return;
+  btn.onclick = async () => {
+    const chosenPages = $$('[data-page]').filter(x => x.checked).map(x => x.dataset.page);
+    const all = allBox ? allBox.checked : true;
+    const chosenSecs = all ? [] : $$('[data-sec]').filter(x => x.checked).map(x => x.dataset.sec);
+    const perms = { pages: chosenPages, sectionsAll: all, sections: chosenSecs, updatedAt: Date.now(), updatedBy: state.user ? state.user.email : '' };
+    btn.disabled = true; btn.textContent = 'بيحفظ…';
+    try {
+      if (state.mode === 'cloud' && fb) {
+        await fb.fsMod.setDoc(fb.fsMod.doc(fb.db, 'accounts', acc.id), { perms }, { merge: true });
+      }
+      acc.perms = perms;
+      $('#permsRes').innerHTML = '<div class="oc-note" style="margin-top:12px">تم حفظ الصلاحيات ✓ — هتتنفذ أول ما الحساب يدخل.</div>';
+      btn.textContent = 'تم ✓';
+    } catch (e) {
+      $('#permsRes').innerHTML = '<p class="login-err">مقدرتش أحفظ: ' + esc(e.message || '') + '</p>';
+      btn.disabled = false; btn.textContent = 'احفظ الصلاحيات';
+    }
+  };
 }
 
 function openSetPassword(acc) {
@@ -686,6 +842,7 @@ function agentStatusText(a) {
 
 function roomLayout() {
   const agents = state.agents.slice();
+  const roomAgents = state.agents.filter(a => canSection(a.sectionId));
   const desks = [];
   // مكاتب المديرين فوق
   DIRECTORS.forEach((d, i) => {
@@ -693,7 +850,7 @@ function roomLayout() {
   });
   // مكاتب الوكلاء في صفوف (عمودين عشان الموبايل)
   const cols = 2, gapX = 200, gapY = 205, startX = 100, startY = 470;
-  agents.forEach((a, i) => {
+  roomAgents.forEach((a, i) => {
     const c = i % cols, r = Math.floor(i / cols);
     desks.push({ kind: 'agent', id: a.id, agent: a, x: startX + c * gapX, y: startY + r * gapY, w: 168, h: 92 });
   });
@@ -931,10 +1088,11 @@ function renderRoom(main) {
 
 function renderStatus(main) {
   setSubtitle('الحالة');
-  const total = state.cards.length;
-  const review = state.cards.filter(c => c.status === 'fix').length;
-  const openN = state.cards.filter(c => c.status === 'new' || c.status === 'working').length;
-  const doneN = state.cards.filter(c => c.status === 'done').length;
+  const vc = visibleCards();
+  const total = vc.length;
+  const review = vc.filter(c => c.status === 'fix').length;
+  const openN = vc.filter(c => c.status === 'new' || c.status === 'working').length;
+  const doneN = vc.filter(c => c.status === 'done').length;
   main.innerHTML = `
     <div class="page-head"><div><h1 class="page-title">الحالة</h1><div class="page-sub">${state.mode === 'cloud' ? 'متزامن مع Firebase' : 'وضع العرض التجريبي'}</div></div></div>
     <div class="stat-grid">
@@ -1318,7 +1476,7 @@ async function boot() {
     hideSplash();
     onRoute(); checkUpdate();
     $('#chatFab').onclick = openChat;
-    $('#tabAccounts').classList.remove('hidden');
+    applyTabs();
     return;
   }
 
@@ -1346,11 +1504,12 @@ async function boot() {
       $('#login').classList.add('hidden');
       $('#app').classList.remove('hidden');
       hideSplash();
+      await loadMyPerms(user);
       loadCloud();
       onRoute(); checkUpdate();
       $('#chatFab').onclick = openChat;
       touchAccount(user.email);
-      $('#tabAccounts').classList.toggle('hidden', !isAdmin());
+      applyTabs();
     } else {
       state.loaded = false;
       await minSplash;
