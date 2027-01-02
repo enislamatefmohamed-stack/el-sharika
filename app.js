@@ -840,14 +840,18 @@ async function markSeen(list) {
   }
 }
 
+const MEMBER_NAMES = {
+  adam: 'آدم', aser: 'آسر', idris: 'إدريس', keranlab2: 'إسلام',
+  'initiatives.adam': 'رمضان'
+};
+
 function memberLabel(m) {
+  const id = String(m.id || '');
+  if (MEMBER_NAMES[id]) return MEMBER_NAMES[id];
   const name = String(m.name || '').trim();
-  if (name && name !== m.id) return name;
-  const d = DIRECTORS.find(x => x.id === m.id);
-  if (d) return d.name;
-  if (m.id === 'keranlab2') return 'إسلام';
-  const base = String(m.id || '').split('.')[0];
-  return base.charAt(0).toUpperCase() + base.slice(1);
+  if (name && name !== id) return name;
+  const base = id.split('.')[0];
+  return base ? base.charAt(0).toUpperCase() + base.slice(1) : id;
 }
 
 function renderOrders(main) {
