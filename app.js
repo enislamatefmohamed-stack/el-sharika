@@ -99,20 +99,40 @@ const isAdmin = () => state.mode === 'demo' || (state.user && state.user.email =
 
 /* ---------- الصلاحيات ---------- */
 const ALL_PAGES = () => PAGES.map(p => p.id);
+const LV = { none: 0, read: 1, write: 2 };
+function normLevel(v) {
+  if (v === 'write' || v === 'read' || v === 'none') return v;
+  if (v === true) return 'write';
+  return 'none';
+}
 function myPerms() {
-  if (isAdmin()) return { pages: ALL_PAGES(), sectionsAll: true, sections: [] };
-  return state.perms || { pages: [], sectionsAll: false, sections: [] };
+  if (isAdmin()) {
+    const pages = {}; ALL_PAGES().forEach(k => pages[k] = 'write');
+    return { pages, sectionsAll: 'write', sections: {} };
+  }
+  const p = state.perms || {};
+  const pages = {};
+  if (Array.isArray(p.pages)) p.pages.forEach(k => pages[k] = 'write');
+  else if (p.pages && typeof p.pages === 'object') Object.keys(p.pages).forEach(k => pages[k] = normLevel(p.pages[k]));
+  const sections = {};
+  if (Array.isArray(p.sections)) p.sections.forEach(k => sections[k] = 'write');
+  else if (p.sections && typeof p.sections === 'object') Object.keys(p.sections).forEach(k => sections[k] = normLevel(p.sections[k]));
+  return { pages, sectionsAll: normLevel(p.sectionsAll === true ? 'write' : p.sectionsAll), sections };
 }
-function can(page) {
-  if (isAdmin()) return true;
-  return myPerms().pages.indexOf(page) >= 0;
-}
-function canSection(sid) {
-  if (isAdmin()) return true;
+function pageLevel(page) { return myPerms().pages[page] || 'none'; }
+function can(page) { return isAdmin() || pageLevel(page) !== 'none'; }
+function canWrite(page) { return isAdmin() || pageLevel(page) === 'write'; }
+function sectionLevel(sid) {
+  if (isAdmin()) return 'write';
   const p = myPerms();
-  if (p.sectionsAll) return true;
-  return (p.sections || []).indexOf(sid) >= 0;
+  const own = p.sections[sid] || 'none';
+  if (own === 'write') return 'write';
+  if (p.sectionsAll === 'write') return 'write';
+  if (own === 'read' || p.sectionsAll === 'read') return 'read';
+  return 'none';
 }
+function canSection(sid) { return isAdmin() || sectionLevel(sid) !== 'none'; }
+function canSectionWrite(sid) { return isAdmin() || sectionLevel(sid) === 'write'; }
 function visibleSections() { return state.sections.filter(s => canSection(s.id)); }
 function visibleCards() { return state.cards.filter(c => canSection(c.sectionId)); }
 function pageOfRoute(r) {
@@ -191,45 +211,67 @@ function localSave() {
 }
 
 /* ---------- عمليات البيانات ---------- */
+let secSubs = {};                 // مشتركات الأقسام للحسابات المحدودة
+const secData = { agents: {}, cards: {} };
+
+function applySecData() {
+  state.agents = Object.values(secData.agents).sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+  state.cards = Object.values(secData.cards).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  render();
+}
+
+function syncSectionSubs() {
+  if (!fb) return;
+  const { fsMod, db } = fb;
+  const { collection, onSnapshot, query, where } = fsMod;
+  const ids = visibleSections().map(x => x.id);
+  Object.keys(secSubs).forEach(id => {
+    if (ids.indexOf(id) < 0) { secSubs[id].forEach(u => u()); delete secSubs[id]; }
+  });
+  ids.forEach(id => {
+    if (secSubs[id]) return;
+    const unsubs = [];
+    unsubs.push(onSnapshot(query(collection(db, 'agents'), where('sectionId', '==', id)), snap => {
+      snap.forEach(d => { secData.agents[d.id] = { id: d.id, ...d.data() }; });
+      snap.docChanges().forEach(ch => { if (ch.type === 'removed') delete secData.agents[ch.doc.id]; });
+      applySecData();
+    }, err => console.warn('agents', err)));
+    unsubs.push(onSnapshot(query(collection(db, 'cards'), where('sectionId', '==', id)), snap => {
+      snap.forEach(d => { secData.cards[d.id] = { id: d.id, ...d.data() }; });
+      snap.docChanges().forEach(ch => { if (ch.type === 'removed') delete secData.cards[ch.doc.id]; });
+      applySecData();
+    }, err => console.warn('cards', err)));
+    secSubs[id] = unsubs;
+  });
+}
+
 async function loadCloud() {
   const { fsMod, db } = fb;
-  const { collection, onSnapshot, query, where, documentId } = fsMod;
-  const p = myPerms();
-  const ids = isAdmin() || p.sectionsAll ? null : (p.sections || []).slice(0, 60);
-  const chunks = [];
-  if (ids) { for (let i = 0; i < ids.length; i += 10) chunks.push(ids.slice(i, i + 10)); }
+  const { collection, onSnapshot, query } = fsMod;
 
-  function watch(queries, onList) {
-    const acc = new Map();
-    if (!queries.length) { onList([]); return; }
-    queries.forEach(qy => onSnapshot(qy, snap => {
-      snap.docChanges().forEach(ch => {
-        if (ch.type === 'removed') acc.delete(ch.doc.id);
-        else acc.set(ch.doc.id, { id: ch.doc.id, ...ch.doc.data() });
-      });
-      onList(Array.from(acc.values()));
-    }, err => console.warn('query', err)));
-  }
-
-  const sectionQ = ids ? chunks.map(ch => query(collection(db, 'sections'), where(documentId(), 'in', ch))) : [query(collection(db, 'sections'))];
-  watch(sectionQ, list => {
+  onSnapshot(query(collection(db, 'sections')), snap => {
+    const list = [];
+    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
     state.sections = list.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
     render();
-  });
-
-  const agentQ = ids ? chunks.map(ch => query(collection(db, 'agents'), where('sectionId', 'in', ch))) : [query(collection(db, 'agents'))];
-  watch(agentQ, list => {
-    state.agents = list.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
-    render();
-  });
-
-  const cardQ = ids ? chunks.map(ch => query(collection(db, 'cards'), where('sectionId', 'in', ch))) : [query(collection(db, 'cards'))];
-  watch(cardQ, list => {
-    state.cards = list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-    render();
-  });
+    if (!isAdmin()) syncSectionSubs();
+  }, err => console.warn('sections', err));
 
   if (isAdmin()) {
+    onSnapshot(query(collection(db, 'agents')), snap => {
+      const list = [];
+      snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+      state.agents = list.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+      render();
+    }, err => console.warn('agents', err));
+
+    onSnapshot(query(collection(db, 'cards')), snap => {
+      const list = [];
+      snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+      state.cards = list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      render();
+    }, err => console.warn('cards', err));
+
     onSnapshot(query(collection(db, 'accounts')), snap => {
       const list = [];
       snap.forEach(d => list.push({ id: d.id, ...d.data() }));
@@ -263,18 +305,14 @@ async function loadMyPerms(user) {
     const snap = await fsMod.getDoc(fsMod.doc(db, 'accounts', id));
     if (snap.exists()) {
       const d = snap.data();
-      state.perms = {
-        pages: Array.isArray(d.perms && d.perms.pages) ? d.perms.pages : [],
-        sectionsAll: !!(d.perms && d.perms.sectionsAll),
-        sections: Array.isArray(d.perms && d.perms.sections) ? d.perms.sections : []
-      };
+      state.perms = (d.perms && typeof d.perms === 'object') ? d.perms : { pages: {}, sectionsAll: 'none', sections: {} };
       state.accounts = [{ id, ...d }];
     } else {
-      state.perms = { pages: [], sectionsAll: false, sections: [] };
+      state.perms = { pages: {}, sectionsAll: 'none', sections: {} };
     }
   } catch (e) {
     console.warn('perms', e);
-    state.perms = { pages: [], sectionsAll: false, sections: [] };
+    state.perms = { pages: {}, sectionsAll: 'none', sections: {} };
   }
 }
 
@@ -409,7 +447,7 @@ function renderHome(main) {
   const wrap = $('#dirList');
   DIRECTORS.forEach(d => {
     const s = directorStats(d.id);
-    if (!isAdmin() && !myPerms().sectionsAll && !s.sections.length) return;
+    if (!isAdmin() && myPerms().sectionsAll === 'none' && !s.sections.length) return;
     const openN = s.cards.filter(c => c.status === 'new' || c.status === 'working').length;
     const chip = s.review ? `<span class="chip fix"><i></i>${ar2(s.review)} للمراجعة</span>`
       : openN ? `<span class="chip working"><i></i>${ar2(openN)} شغال</span>`
@@ -685,42 +723,70 @@ async function authRest(path, body) {
 
 function openPerms(acc) {
   const isTheAdmin = acc.email === ADMIN_EMAIL;
-  const p = acc.perms || {};
-  const pages = Array.isArray(p.pages) ? p.pages : [];
-  const sectionsAll = p.sectionsAll !== false;
-  const secs = Array.isArray(p.sections) ? p.sections : [];
-  const secRows = state.sections.map(s => `
-    <label class="perm-row"><input type="checkbox" data-sec="${esc(s.id)}" ${!sectionsAll && secs.indexOf(s.id) >= 0 ? 'checked' : ''} ${sectionsAll ? 'disabled' : ''}>
-      <span>${esc(s.name)} <span class="muted">· ${esc(director(s.directorId).name)}</span></span></label>`).join('');
+  const p = acc.perms && typeof acc.perms === 'object' ? acc.perms : {};
+  const lvl = (v) => normLevel(v === true ? 'write' : v);
+  const pagesMap = {};
+  if (Array.isArray(p.pages)) p.pages.forEach(k => pagesMap[k] = 'write');
+  else if (p.pages && typeof p.pages === 'object') Object.keys(p.pages).forEach(k => pagesMap[k] = lvl(p.pages[k]));
+  const secsMap = {};
+  if (Array.isArray(p.sections)) p.sections.forEach(k => secsMap[k] = 'write');
+  else if (p.sections && typeof p.sections === 'object') Object.keys(p.sections).forEach(k => secsMap[k] = lvl(p.sections[k]));
+  const allLevel = lvl(p.sectionsAll);
+
+  const seg = (attr, val) => `
+    <div class="lv-seg" data-lv="${attr}">
+      <button type="button" data-v="none" class="${val === 'none' ? 'on' : ''}">ممنوع</button>
+      <button type="button" data-v="read" class="${val === 'read' ? 'on' : ''}">قراءة</button>
+      <button type="button" data-v="write" class="${val === 'write' ? 'on' : ''}">قراءة وكتابة</button>
+    </div>`;
+
+  const pageRows = PAGES.map(pg => `
+    <div class="perm-item">
+      <div class="perm-name">${pg.label}</div>
+      ${seg('page:' + pg.id, isTheAdmin ? 'write' : (pagesMap[pg.id] || 'none'))}
+    </div>`).join('');
+
+  const secRows = state.sections.map(sc => `
+    <div class="perm-item">
+      <div class="perm-name">${esc(sc.name)} <span class="muted">· ${esc(director(sc.directorId).name)}</span></div>
+      ${seg('sec:' + sc.id, isTheAdmin ? 'write' : (secsMap[sc.id] || 'none'))}
+    </div>`).join('');
+
   openSheet('صلاحيات — ' + (acc.name || acc.email), `
     <p class="page-sub" dir="ltr" style="text-align:right;margin:0 2px 12px">${esc(acc.email || '')}</p>
-    ${isTheAdmin ? '<div class="oc-note" style="margin-bottom:12px">الأدمن عنده كل الصفحات وكل الأقسام دايمًا، ومينفعش تتقفل.</div>' : ''}
+    ${isTheAdmin ? '<div class="oc-note" style="margin-bottom:12px">الأدمن عنده كل الصفحات وكل الأقسام «قراءة وكتابة» دايمًا، ومينفعش تتقفل.</div>' : ''}
     <div class="perm-title">الصفحات</div>
-    <div class="perm-group">
-      ${PAGES.map(pg => `<label class="perm-row"><input type="checkbox" data-page="${pg.id}" ${isTheAdmin || pages.indexOf(pg.id) >= 0 ? 'checked' : ''} ${isTheAdmin ? 'disabled' : ''}>
-        <span>${pg.label}</span></label>`).join('')}
-    </div>
+    <div class="perm-group">${pageRows}</div>
     <div class="perm-title">الأقسام</div>
     <div class="perm-group">
-      <label class="perm-row"><input type="checkbox" id="permAll" ${isTheAdmin || sectionsAll ? 'checked' : ''} ${isTheAdmin ? 'disabled' : ''}>
-        <span>كل الأقسام <span class="muted">(وأي قسم جديد)</span></span></label>
-      <div id="secPerms">${secRows || '<div class="muted" style="padding:10px 4px">مفيش أقسام لسه</div>'}</div>
+      <div class="perm-item">
+        <div class="perm-name">كل الأقسام <span class="muted">(وأي قسم جديد)</span></div>
+        ${seg('all', isTheAdmin ? 'write' : allLevel)}
+      </div>
+      <div class="perm-secs">${secRows || '<div class="muted" style="padding:10px 6px">مفيش أقسام لسه</div>'}</div>
     </div>
     <button class="btn primary" id="savePerms" style="margin-top:14px" ${isTheAdmin ? 'disabled' : ''}>احفظ الصلاحيات</button>
     <div id="permsRes"></div>`);
 
-  const allBox = $('#permAll');
-  const toggleSecs = () => $$('[data-sec]').forEach(x => { x.disabled = allBox.checked; });
-  if (allBox) allBox.onchange = toggleSecs;
-  toggleSecs();
+  const state_ = {};
+  $$('.lv-seg').forEach(sg => {
+    const key = sg.dataset.lv;
+    state_[key] = (sg.querySelector('.on') || {}).dataset ? sg.querySelector('.on').dataset.v : 'none';
+    sg.querySelectorAll('button').forEach(b => b.onclick = () => {
+      if (isTheAdmin) return;
+      sg.querySelectorAll('button').forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+      state_[key] = b.dataset.v;
+    });
+  });
 
   const btn = $('#savePerms');
   if (!btn || isTheAdmin) return;
   btn.onclick = async () => {
-    const chosenPages = $$('[data-page]').filter(x => x.checked).map(x => x.dataset.page);
-    const all = allBox ? allBox.checked : true;
-    const chosenSecs = all ? [] : $$('[data-sec]').filter(x => x.checked).map(x => x.dataset.sec);
-    const perms = { pages: chosenPages, sectionsAll: all, sections: chosenSecs, updatedAt: Date.now(), updatedBy: state.user ? state.user.email : '' };
+    const pages = {}, sections = {};
+    PAGES.forEach(pg => { const v = state_['page:' + pg.id] || 'none'; if (v !== 'none') pages[pg.id] = v; });
+    state.sections.forEach(sc => { const v = state_['sec:' + sc.id] || 'none'; if (v !== 'none') sections[sc.id] = v; });
+    const perms = { pages, sectionsAll: state_['all'] || 'none', sections, updatedAt: Date.now(), updatedBy: state.user ? state.user.email : '' };
     btn.disabled = true; btn.textContent = 'بيحفظ…';
     try {
       if (state.mode === 'cloud' && fb) {
@@ -1248,11 +1314,12 @@ function openNeedsFix(card) {
 function openChat() {
   openSheet('الشات', `
     <div class="chat-list" id="chatList"></div>
-    <div class="chat-input">
+    ${canWrite('room') ? `<div class="chat-input">
       <input id="chatInput" placeholder="اكتب رسالة…">
       <button class="chat-send" id="chatSend"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></svg></button>
-    </div>`);
+    </div>` : '<div class="oc-note">الغرفة للقراءة بس.</div>'}`);
   renderChat();
+  if (!$('#chatSend')) return;
   $('#chatSend').onclick = () => {
     const v = $('#chatInput').value.trim();
     if (!v) return;

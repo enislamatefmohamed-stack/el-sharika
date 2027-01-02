@@ -20,39 +20,56 @@ service cloud.firestore {
     function me() {
       return get(accRef()).data;
     }
-    function pagesList() {
-      return (approved() && 'perms' in me() && 'pages' in me().perms) ? me().perms.pages : [];
-    }
-    function sectionsAll() {
-      return isAdmin() || (approved() && 'perms' in me() && 'sectionsAll' in me().perms && me().perms.sectionsAll == true);
-    }
-    function secList() {
-      return (approved() && 'perms' in me() && 'sections' in me().perms) ? me().perms.sections : [];
+    function pageLevel(p) {
+      return (approved() && 'perms' in me() && 'pages' in me().perms && p in me().perms.pages) ? me().perms.pages[p] : 'none';
     }
     function canPage(p) {
-      return isAdmin() || (approved() && p in pagesList());
+      return isAdmin() || pageLevel(p) != 'none';
+    }
+    function canPageWrite(p) {
+      return isAdmin() || pageLevel(p) == 'write';
+    }
+    function allLevel() {
+      return (approved() && 'perms' in me() && 'sectionsAll' in me().perms) ? me().perms.sectionsAll : 'none';
+    }
+    function secOwn(s) {
+      return (approved() && 'perms' in me() && 'sections' in me().perms && s in me().perms.sections) ? me().perms.sections[s] : 'none';
+    }
+    function secLevel(s) {
+      if (isAdmin()) { return 'write'; }
+      if (!approved()) { return 'none'; }
+      if (secOwn(s) == 'write' || allLevel() == 'write') { return 'write'; }
+      if (secOwn(s) == 'read' || allLevel() == 'read') { return 'read'; }
+      return 'none';
     }
     function canSection(s) {
-      return isAdmin() || (approved() && (sectionsAll() || s in secList()));
+      return secLevel(s) != 'none';
+    }
+    function canSectionWrite(s) {
+      return secLevel(s) == 'write';
+    }
+    function canAnyPage() {
+      return canPage('home') || canPage('orders') || canPage('status') || canPage('accounts') || canPage('room');
     }
 
     match /sections/{id} {
-      allow read: if canSection(id);
+      allow read: if isAdmin() || (approved() && canAnyPage());
       allow create, update: if isAdmin();
       allow delete: if false;
     }
     match /agents/{a} {
-      allow read: if canSection(resource.data.sectionId);
+      allow read: if isAdmin() || (approved() && canSection(resource.data.sectionId));
       allow create, update: if isAdmin();
       allow delete: if false;
     }
     match /cards/{c} {
-      allow read: if canSection(resource.data.sectionId);
-      allow create, update: if isAdmin() || (canPage('orders') && canSection(resource.data.sectionId));
+      allow read: if isAdmin() || (approved() && canSection(resource.data.sectionId));
+      allow create, update: if isAdmin() || (canPageWrite('orders') && canSectionWrite(request.resource.data.sectionId));
       allow delete: if false;
     }
     match /chat/{m} {
-      allow read, create: if canPage('room');
+      allow read: if isAdmin() || (approved() && canPage('room'));
+      allow create: if isAdmin() || (approved() && canPageWrite('room'));
       allow update, delete: if false;
     }
     match /accounts/{id} {
