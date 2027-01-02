@@ -840,6 +840,16 @@ async function markSeen(list) {
   }
 }
 
+function memberLabel(m) {
+  const name = String(m.name || '').trim();
+  if (name && name !== m.id) return name;
+  const d = DIRECTORS.find(x => x.id === m.id);
+  if (d) return d.name;
+  if (m.id === 'keranlab2') return 'إسلام';
+  const base = String(m.id || '').split('.')[0];
+  return base.charAt(0).toUpperCase() + base.slice(1);
+}
+
 function renderOrders(main) {
   setSubtitle('الطلبات');
   const me = myAccountId();
@@ -857,7 +867,7 @@ function renderOrders(main) {
       ${members.length ? members.map(m => `
         <button class="card member-row" data-mem="${esc(m.id)}">
           <div class="avatar" style="background:${colorFor(m.name || m.id)}">${esc(initialOf(m.name || m.id))}</div>
-          <div class="card-body"><div class="card-name">${esc(m.name || m.id)}</div></div>
+          <div class="card-body"><div class="card-name">${esc(memberLabel(m))}</div></div>
           <span class="chev">طلب ←</span>
         </button>`).join('') : '<div class="empty"><b>مفيش أعضاء تانيين</b>لسه مفيش حساب تاني متسجل.</div>'}
     </div>
