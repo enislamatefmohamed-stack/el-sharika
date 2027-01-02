@@ -590,7 +590,7 @@ function renderHome(main) {
     if (!isAdmin() && myPerms().sectionsAll === 'none' && !s.sections.length) return;
     const openN = s.cards.filter(c => c.status === 'new' || c.status === 'working').length;
     const chip = s.review ? `<span class="chip fix"><i></i>${ar2(s.review)} للمراجعة</span>`
-      : openN ? `<span class="chip working"><i></i>${ar2(openN)} شغال</span>`
+      : openN ? `<span class="chip working"><i></i>${ar2(openN)} كارت شغال</span>`
       : `<span class="chip idle"><i></i>${ar2(s.agents.length)} وكيل</span>`;
     const el = document.createElement('a');
     el.className = 'card'; el.href = `#/d/${d.id}`;
@@ -692,12 +692,11 @@ function cardItem(c, showAgent) {
       <span class="chip ${st.cls}"><i></i>${st.label}</span>
     </div>
     <p class="oc-text">${esc(c.order)}</p>
-    ${c.agentText ? `<div class="oc-note" style="background:#eef4ff;color:#1e3a8a"><b>${esc(c.agentName || 'الوكيل')}:</b> ${esc(c.agentText)}</div>` : ''}
+    ${c.agentText ? `<div class="oc-note agent-text" style="background:#eef4ff;color:#1e3a8a">${esc(c.agentText)}</div>` : ''}
     ${c.agentButton && c.agentButton.label ? `<a class="agent-btn" href="${esc(c.agentButton.url || '#')}" target="_blank" rel="noopener">${esc(c.agentButton.label)}</a>` : ''}
     ${showAgent && c.agentName ? `<div class="oc-agent">${esc(c.agentName)}</div>` : ''}
     ${c.agentNote ? `<div class="oc-note">${esc(c.agentNote)}</div>` : ''}
     ${c.reviewNote ? `<div class="oc-note bad">${esc(c.reviewNote)}</div>` : ''}
-    ${c.rules ? `<button class="rules-toggle" data-rules="${esc(c.id)}">القواعد</button><div class="oc-note rules-box hidden" id="rules-${esc(c.id)}" style="background:#fff8e8;color:#7a4a00">${esc(c.rules)}</div>` : ''}
   </div>`;
 }
 
@@ -719,7 +718,6 @@ function renderAgent(main, aid) {
     </div>
     ${a.driveEmail || a.loginEmail ? `<div class="row-line" style="display:block;font-size:12.5px;line-height:1.9">
       ${a.driveEmail ? `<div>درايف: <span dir="ltr">${esc(String(a.driveEmail).split('@')[0])}</span></div>` : ''}
-      ${a.loginEmail ? `<div>الباسورد: محفوظ في الخزنة 🔒</div>` : ''}
     </div>` : ''}
     <div id="cardsList">${cards.length ? cards.map(c => cardItem(c, false)).join('') : `<div class="empty"><b>مفيش كروت</b>ضيف كارت واكتب الأمر وقواعده.</div>`}</div>
     ${isAdmin() ? `<button class="add-btn" id="addCardBtn">+ إنشاء كارت</button>` : ''}
@@ -753,7 +751,7 @@ function renderCard(main, cid) {
       <div class="oc-top"><span class="oc-time">اللي اتعمل</span></div>
       <p class="oc-text">${esc(c.agentNote || 'لسه الوكيل مكتبش حاجة')}</p>
       ${c.reviewNote ? `<div class="oc-note bad">${esc(c.reviewNote)}</div>` : ''}
-      ${c.agentText ? `<div class="oc-note" style="background:#eef4ff;color:#1e3a8a"><b>${esc(c.agentName || 'الوكيل')}:</b> ${esc(c.agentText)}</div>` : ''}
+      ${c.agentText ? `<div class="oc-note agent-text" style="background:#eef4ff;color:#1e3a8a">${esc(c.agentText)}</div>` : ''}
       ${c.agentButton && c.agentButton.label ? `<a class="agent-btn" href="${esc(c.agentButton.url || '#')}" target="_blank" rel="noopener">${esc(c.agentButton.label)}</a>` : ''}
       ${isAdmin() ? `<div class="adm-row" style="margin-top:10px"><button class="btn soft sm" id="editCardBtn">تعديل الكارت</button><button class="btn red sm" id="delCardBtn">حذف الكارت</button></div>` : ''}
       <div class="oc-actions">

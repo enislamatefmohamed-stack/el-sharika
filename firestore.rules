@@ -103,7 +103,7 @@ service cloud.firestore {
     // كروت الوكيل جوه مستنده — المسار نفسه هو الصلاحية (مفيش اعتماد على بيانات المستند)
     match /agents/{a}/cards/{c} {
       allow read: if isAdmin() || (approved() && canAgentCards(a));
-      allow create: if isAdmin() || (approved() && canAgentCardsWrite(a));
+      allow create: if isAdmin();
       allow update: if isAdmin()
         || (approved() && canAgentCardsWrite(a) &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','agentNote','agentText','agentButton','order','rules','updatedAt','updatedBy']) &&

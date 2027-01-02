@@ -123,10 +123,14 @@ curl -s "https://firestore.googleapis.com/v1/projects/majlis-codeai/databases/(d
   -H "Authorization: Bearer $TOKEN"
 ```
 
-## إنشاء كارت من الوكيل
+## الوكيل مش بيعمل كروت
+
+إنشاء الكروت للأدمن بس. الوكيل بيقرا كارته ويكتب جواه: الحالة، النص اللي يظهر لإسلام، والزرار اللي بيحدده.
 
 ```bash
-node agent.mjs new "شغّل قناة يوتيوب الشركة وحدّثها" "انشر فيديو جديد كل أسبوع" \
-  "https://www.youtube.com/@EslamAtefCodeAI" "افتح قناة يوتيوب"
+node agent.mjs write <cardId> "المشتركين: 142
+المشاهدات: 17,682
+ساعات المشاهدة: 81.9
+أعلى فيديو: 4,900 مشاهدة" "https://www.youtube.com/@EslamAtefCodeAI" "افتح القناة"
 ```
-بيرجع `cardId`، وبعدها `status` و`write` بيشتغلوا عليه عادي.
+كل رقم في سطر لوحده — التطبيق بيعرضهم سطور منفصلة.
