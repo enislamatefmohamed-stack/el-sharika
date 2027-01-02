@@ -695,7 +695,7 @@ function cardItem(c, showAgent) {
     ${c.agentText ? `<div class="oc-note agent-text" style="background:#eef4ff;color:#1e3a8a">${esc(c.agentText)}</div>` : ''}
     ${c.agentButton && c.agentButton.label ? `<a class="agent-btn" href="${esc(c.agentButton.url || '#')}" target="_blank" rel="noopener">${esc(c.agentButton.label)}</a>` : ''}
     ${showAgent && c.agentName ? `<div class="oc-agent">${esc(c.agentName)}</div>` : ''}
-    ${c.agentNote ? `<div class="oc-note">${esc(c.agentNote)}</div>` : ''}
+    ${c.agentNote ? `<div class="oc-note" style="white-space:pre-line">${esc(c.agentNote)}</div>` : ''}
     ${c.reviewNote ? `<div class="oc-note bad">${esc(c.reviewNote)}</div>` : ''}
   </div>`;
 }
@@ -1367,7 +1367,7 @@ function renderRoom(main) {
       <div class="oc" style="padding:12px 14px">
         <div class="oc-top"><span class="oc-time">${fmtTime(x.at)}</span><span class="chip ${x.cls || 'working'}"><i></i>${esc(x.label || 'شغال')}</span></div>
         <div class="oc-agent">${esc(x.name || '')}</div>
-        <p class="oc-text" style="font-size:13px">${esc(x.text || '')}</p>
+        <p class="oc-text" style="font-size:13px;white-space:pre-line">${esc(x.text || '')}</p>
       </div>`).join('')}` : ''}`;
 
   const canvas = $('#roomCanvas');
@@ -2256,7 +2256,7 @@ async function boot() {
     state.cards = [
       { id: 'd1', agentId: 'a3', agentName: 'سارة', directorId: 'adam', sectionId: 's2', order: 'اكتب مقال عن أدوات الذكاء الاصطناعي للمدرسين', status: 'fix', agentNote: 'كتبت المقال (٩٠٠ كلمة) وجهزت صورة الغلاف.', reviewNote: 'العنوان طويل والصورة مش مناسبة', createdAt: Date.now() - 86400000, updatedAt: Date.now() },
       { id: 'd2', agentId: 'a3', agentName: 'سارة', directorId: 'adam', sectionId: 's2', order: 'نزّل ٣ مقالات الأسبوع الجاي، وابعتي العناوين قبل النشر.', status: 'working', agentNote: 'بدأت في ١٢ مقال، خلصت ٥.', createdAt: Date.now() - 7200000 },
-      { id: 'd3', agentId: 'a1', agentName: 'كريم', directorId: 'adam', sectionId: 's1', order: 'جهّز خطة ٤ فيديوهات للشهر الجاي', status: 'working', rules: 'الفيديو ٦٠ ثانية، العنوان أقل من ٦٠ حرف، وممنوع موسيقى محمية.', agentNote: '', agentText: 'خطة الشهر جاهزة: ٤ فيديوهات عن الذكاء الاصطناعي — أول واحد السبت.', agentButton: { label: 'افتح خطة الشهر', url: 'https://drive.google.com/' }, createdAt: Date.now() - 3600000 }
+      { id: 'd3', agentId: 'a1', agentName: 'كريم', directorId: 'adam', sectionId: 's1', order: 'جهّز خطة ٤ فيديوهات للشهر الجاي', status: 'working', rules: 'الفيديو ٦٠ ثانية، العنوان أقل من ٦٠ حرف، وممنوع موسيقى محمية.', agentNote: 'المشتركين: 142\nالمشاهدات: 17,682\nساعات المشاهدة: 81.9\nأعلى فيديو: جامعة الطفل 2026 — 4.9 ألف مشاهدة', agentText: 'خطة الشهر جاهزة: ٤ فيديوهات عن الذكاء الاصطناعي — أول واحد السبت.', agentButton: { label: 'افتح القناة', url: 'https://www.youtube.com/@EslamAtefCodeAI' }, createdAt: Date.now() - 3600000 }
     ];
     state.agentStatus = [
       { id: 'a1', agentId: 'a1', name: 'كريم', label: 'شغال', cls: 'working', text: 'شغال على ٢ كارت · آخر تحديث دلوقتي', at: Date.now() - 120000 },
