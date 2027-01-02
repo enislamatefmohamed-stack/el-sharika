@@ -275,3 +275,5 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
 
 .adm-row{display:flex;gap:8px;margin:0 0 12px}
 .btn.sm{padding:9px 12px;font-size:12.5px;border-radius:12px;flex:1}
+
+.agent-badge{font-size:10.5px;padding:3px 8px;background:#eef2ff;color:#4338ca;border:0;margin-inline-start:6px;vertical-align:middle}

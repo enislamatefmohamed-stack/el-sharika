@@ -659,9 +659,34 @@ async function checkAccountExistence(acc) {
   }
 }
 
+function accountRows() {
+  const rows = state.accounts.map(a => ({ ...a }));
+  const seen = new Set(rows.map(r => String(r.email || '').toLowerCase()));
+  const byId = new Map(rows.map(r => [r.id, r]));
+  state.agents.forEach(ag => {
+    const mail = String(ag.loginEmail || '').trim().toLowerCase();
+    if (!mail) return;
+    const id = mail.split('@')[0];
+    const linked = byId.get(id);
+    if (linked) {
+      linked.agentId = ag.id;
+      linked.agentName = ag.name;
+      linked.kind = linked.kind || 'agent';
+      return;
+    }
+    if (seen.has(mail)) return;
+    rows.push({
+      id, email: mail, name: ag.name, kind: 'agent', agentId: ag.id, agentName: ag.name,
+      hasPassword: true, existsInAuth: true, createdAt: ag.createdAt || 0
+    });
+    seen.add(mail);
+  });
+  return rows.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+}
+
 function renderAccounts(main) {
   setSubtitle('الحسابات');
-  const accs = state.accounts.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  const accs = accountRows();
   main.innerHTML = `
     <div class="page-head"><div><h1 class="page-title">الحسابات</h1>
       <div class="page-sub">${ar2(accs.length)} حساب على دومين elsherka.com</div></div></div>
@@ -682,8 +707,9 @@ function renderAccounts(main) {
       <div style="display:flex;align-items:center;gap:13px">
         <div class="avatar" style="background:${a.kind === 'director' ? director(a.directorId).color : colorFor(a.name || a.email)}">${esc(initialOf(a.name || a.email))}</div>
         <div class="card-body">
-          <div class="card-name">${esc(a.name || '')}</div>
+          <div class="card-name">${esc(a.name || '')}${a.agentName ? ' <span class="chip agent-badge">حساب وكيل</span>' : ''}</div>
           <div class="card-role" dir="ltr" style="text-align:right">${esc(a.email || '')}</div>
+          ${a.agentId ? `<div class="card-role" style="text-align:right">الوكيل: ${esc(a.agentName || '')}</div>` : ''}
         </div>
         <div class="card-meta"><span class="chip ${st.cls}"><i></i>${st.label}</span></div>
       </div>
@@ -886,7 +912,15 @@ function openNewAccount() {
     try {
       if (state.mode === 'cloud') {
         const r = await authRest('signUp', { email, password: pw, returnSecureToken: true });
-        if (!r.ok) throw new Error(r.code === 'EMAIL_EXISTS' ? 'الإيميل ده متسجل قبل كده.' : r.code);
+        if (!r.ok && r.code === 'EMAIL_EXISTS') {
+          $('#accResult').innerHTML = '<div class="oc-note" style="margin-top:10px">الإيميل <b dir="ltr">' + esc(email) + '</b> متسجل بالفعل وحسابه موجود في القائمة تحت — افتحه من هناك وغيّر كلمة السر أو الصلاحيات.</div>';
+          btn.disabled = false; btn.textContent = 'إنشاء الحساب';
+          if (state.mode === 'cloud' && fb) {
+            await fb.fsMod.setDoc(fb.fsMod.doc(fb.db, 'accounts', id), { email, existsInAuth: true, existsCheckedAt: Date.now() }, { merge: true });
+          }
+          return;
+        }
+        if (!r.ok) throw new Error(r.code);
         const { fsMod, db } = fb;
         await fsMod.setDoc(fsMod.doc(db, 'accounts', id), { id, name, email, hasPassword: true, createdAt: Date.now(), createdBy: state.user ? state.user.email : '' }, { merge: true });
       } else {
@@ -930,6 +964,21 @@ function roomLayout() {
     desks.push({ kind: 'agent', id: a.id, agent: a, x: startX + c * gapX, y: startY + r * gapY, w: 168, h: 92 });
   });
   return desks;
+}
+
+function rrect(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  ctx.lineTo(x + rr, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+  ctx.lineTo(x, y + rr);
+  ctx.quadraticCurveTo(x, y, x + rr, y);
+  ctx.closePath();
 }
 
 function renderRoom(main) {
@@ -1046,24 +1095,57 @@ function renderRoom(main) {
     ctx.fillStyle = 'rgba(147,197,253,.9)';
     ctx.fillRect(x - 15, y - 3, 30, 2.5);
 
-    // الشخص
-    const px = x, py = y - h * 0.62;
-    const rr = d.kind === 'director' ? 22 : 26;
-    ctx.beginPath(); ctx.arc(px, py, rr, 0, Math.PI * 2);
-    ctx.fillStyle = d.kind === 'director' ? d.color : colorFor(d.agent.name);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2; ctx.stroke();
+    // الشخص — أفاتار كامل
+    const px = x, py = y - h * 0.66;
+    const bodyColor = d.kind === 'director' ? d.color : colorFor(d.agent.name);
+    const hr = d.kind === 'director' ? 13 : 14;      // نص قطر الراس
+    const bw = hr * 2.1, bh = hr * 2.9;              // عرض وطول الجسم
+    const topY = py + hr * 0.75;
 
-    if (d.kind === 'agent' && d.agent.photo && roomImages[d.agent.id] && roomImages[d.agent.id].complete) {
+    // ظل تحت الشخص
+    ctx.fillStyle = 'rgba(0,0,0,.3)';
+    ctx.beginPath(); ctx.ellipse(px, topY + bh + 4, bw * 0.55, 5, 0, 0, Math.PI * 2); ctx.fill();
+
+    // دراعات
+    ctx.fillStyle = bodyColor;
+    rrect(ctx, px - bw / 2 - 7, topY + 4, 7, bh * 0.55, 3.5); ctx.fill();
+    rrect(ctx, px + bw / 2, topY + 4, 7, bh * 0.55, 3.5); ctx.fill();
+
+    // الجسم
+    ctx.fillStyle = bodyColor;
+    rrect(ctx, px - bw / 2, topY, bw, bh, hr * 0.55); ctx.fill();
+    // ياقة
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    rrect(ctx, px - bw * 0.16, topY, bw * 0.32, 5, 2.5); ctx.fill();
+
+    // الرقبة
+    ctx.fillStyle = '#e8b98f';
+    ctx.fillRect(px - hr * 0.28, py + hr * 0.6, hr * 0.56, hr * 0.55);
+
+    // الراس (صورة الوكيل لو موجودة)
+    const img = d.kind === 'agent' ? roomImages[d.agent.id] : null;
+    if (img && img.complete) {
       ctx.save();
-      ctx.beginPath(); ctx.arc(px, py, rr - 2, 0, Math.PI * 2); ctx.clip();
-      ctx.drawImage(roomImages[d.agent.id], px - rr + 2, py - rr + 2, (rr - 2) * 2, (rr - 2) * 2);
+      ctx.beginPath(); ctx.arc(px, py, hr, 0, Math.PI * 2); ctx.clip();
+      ctx.drawImage(img, px - hr, py - hr, hr * 2, hr * 2);
       ctx.restore();
     } else {
-      ctx.fillStyle = '#fff'; ctx.font = '700 20px Cairo, sans-serif';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(initialOf(d.kind === 'director' ? d.name : d.agent.name), px, py + 1);
+      ctx.beginPath(); ctx.arc(px, py, hr, 0, Math.PI * 2);
+      ctx.fillStyle = '#f0c9a6'; ctx.fill();
+      // شعر
+      ctx.beginPath();
+      ctx.arc(px, py - hr * 0.18, hr * 0.98, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.lineTo(px + hr * 0.9, py - hr * 0.2);
+      ctx.lineTo(px - hr * 0.9, py - hr * 0.2);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(30,41,59,.85)'; ctx.fill();
+      // عينين
+      ctx.fillStyle = 'rgba(30,41,59,.85)';
+      ctx.beginPath(); ctx.arc(px - hr * 0.34, py + hr * 0.1, 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(px + hr * 0.34, py + hr * 0.1, 1.5, 0, Math.PI * 2); ctx.fill();
     }
+    ctx.beginPath(); ctx.arc(px, py, hr, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.6; ctx.stroke();
 
     // الاسم
     ctx.fillStyle = 'rgba(255,255,255,.92)';
@@ -1076,7 +1158,7 @@ function renderRoom(main) {
     // نقطة الحالة
     if (d.kind === 'agent') {
       const st = agentStatusText(d.agent);
-      ctx.beginPath(); ctx.arc(x + 26, py - 18, 6, 0, Math.PI * 2);
+      ctx.beginPath(); ctx.arc(x + 20, py - 14, 6, 0, Math.PI * 2);
       ctx.fillStyle = st.kind === 'working' ? '#f59e0b' : st.kind === 'fix' ? '#ef4444' : st.kind === 'done' ? '#22c55e' : '#64748b';
       ctx.fill();
     }
