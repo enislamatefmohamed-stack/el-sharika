@@ -87,7 +87,7 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
     match /agents/{a} {
-      allow read: if isAdmin() || (approved() && (canAgent(a) || canSection(resource.data.get('sectionId',''))));
+      allow get: if isAdmin() || (approved() && (canAgent(a) || canSection(resource.data.get('sectionId',''))));
       allow list: if isAdmin() || (approved() && canAnyPage());
       allow create, update, delete: if isAdmin();
     }
