@@ -588,10 +588,7 @@ function renderHome(main) {
   DIRECTORS.forEach(d => {
     const s = directorStats(d.id);
     if (!isAdmin() && myPerms().sectionsAll === 'none' && !s.sections.length) return;
-    const openN = s.cards.filter(c => c.status === 'new' || c.status === 'working').length;
-    const chip = s.review ? `<span class="chip fix"><i></i>${ar2(s.review)} للمراجعة</span>`
-      : openN ? `<span class="chip working"><i></i>${ar2(openN)} كارت شغال</span>`
-      : `<span class="chip idle"><i></i>${ar2(s.agents.length)} وكيل</span>`;
+    const chip = `<span class="chip idle"><i></i>${ar2(s.agents.length)} وكيل</span>`;
     const el = document.createElement('a');
     el.className = 'card'; el.href = `#/d/${d.id}`;
     el.innerHTML = `
