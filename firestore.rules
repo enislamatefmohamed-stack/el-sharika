@@ -36,11 +36,11 @@ service cloud.firestore {
       return (approved() && 'perms' in me() && 'sections' in me().perms && s in me().perms.sections) ? me().perms.sections[s] : 'none';
     }
     function secLevel(s) {
-      if (isAdmin()) { return 'write'; }
-      if (!approved()) { return 'none'; }
-      if (secOwn(s) == 'write' || allLevel() == 'write') { return 'write'; }
-      if (secOwn(s) == 'read' || allLevel() == 'read') { return 'read'; }
-      return 'none';
+      return isAdmin() ? 'write'
+        : (approved()
+            ? ((secOwn(s) == 'write' || allLevel() == 'write') ? 'write'
+              : ((secOwn(s) == 'read' || allLevel() == 'read') ? 'read' : 'none'))
+            : 'none');
     }
     function canSection(s) {
       return secLevel(s) != 'none';

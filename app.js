@@ -1529,12 +1529,23 @@ async function boot() {
   if (demo) {
     state.mode = 'demo';
     state.user = { email: 'demo@sharika' };
-    state.agents = [];
+    state.sections = [
+      { id: 's1', directorId: 'adam', name: 'السوشيال', order: 1, createdAt: 1 },
+      { id: 's2', directorId: 'adam', name: 'الموقع', order: 2, createdAt: 2 },
+      { id: 's3', directorId: 'aser', name: 'التعليم', order: 3, createdAt: 3 }
+    ];
+    state.agents = [
+      { id: 'a1', directorId: 'adam', sectionId: 's1', name: 'كريم', role: 'يوتيوب', order: 1 },
+      { id: 'a2', directorId: 'adam', sectionId: 's1', name: 'بلال', role: 'فيسبوك', order: 2 },
+      { id: 'a3', directorId: 'adam', sectionId: 's2', name: 'سارة', role: 'المقالات', order: 3 },
+      { id: 'a4', directorId: 'adam', sectionId: 's2', name: 'ياسين', role: 'SEO', order: 4 },
+      { id: 'a5', directorId: 'aser', sectionId: 's3', name: 'هدى', role: 'لغة عربية', order: 5 }
+    ];
     state.accounts = ACCOUNTS_SEED.map(a => ({ ...a, createdAt: Date.now() }));
     state.cards = [
-      { id: 'd1', agentId: 'sara', agentName: 'سارة', directorId: 'adam', order: 'اكتب مقال عن أدوات الذكاء الاصطناعي للمدرسين', status: 'fix', agentNote: 'كتبت المقال (٩٠٠ كلمة) وجهزت صورة الغلاف.', reviewNote: 'العنوان طويل والصورة مش مناسبة', createdAt: Date.now() - 86400000, updatedAt: Date.now() },
-      { id: 'd2', agentId: 'sara', agentName: 'سارة', directorId: 'adam', order: 'نزّل ٣ مقالات الأسبوع الجاي، وابعتي العناوين قبل النشر.', status: 'working', agentNote: 'بدأت في ١٢ مقال، خلصت ٥.', createdAt: Date.now() - 7200000 },
-      { id: 'd3', agentId: 'karim', agentName: 'كريم', directorId: 'adam', order: 'جهّز خطة ٤ فيديوهات للشهر الجاي', status: 'new', agentNote: '', createdAt: Date.now() - 3600000 }
+      { id: 'd1', agentId: 'a3', agentName: 'سارة', directorId: 'adam', sectionId: 's2', order: 'اكتب مقال عن أدوات الذكاء الاصطناعي للمدرسين', status: 'fix', agentNote: 'كتبت المقال (٩٠٠ كلمة) وجهزت صورة الغلاف.', reviewNote: 'العنوان طويل والصورة مش مناسبة', createdAt: Date.now() - 86400000, updatedAt: Date.now() },
+      { id: 'd2', agentId: 'a3', agentName: 'سارة', directorId: 'adam', sectionId: 's2', order: 'نزّل ٣ مقالات الأسبوع الجاي، وابعتي العناوين قبل النشر.', status: 'working', agentNote: 'بدأت في ١٢ مقال، خلصت ٥.', createdAt: Date.now() - 7200000 },
+      { id: 'd3', agentId: 'a1', agentName: 'كريم', directorId: 'adam', sectionId: 's1', order: 'جهّز خطة ٤ فيديوهات للشهر الجاي', status: 'new', agentNote: '', createdAt: Date.now() - 3600000 }
     ];
     state.loaded = true;
     await minSplash;
