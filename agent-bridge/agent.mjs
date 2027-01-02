@@ -1,0 +1,155 @@
+#!/usr/bin/env node
+// جسر الوكيل الحقيقي — كريم وأي وكيل تاني
+// يشغّل من أي مكنة فيها Node 18+ (fetch مدمج) ومن غير أي مكتبات.
+//
+// الاستخدام:
+//   export AGENT_EMAIL="karem.adam@elsherka.com"
+//   export AGENT_PASSWORD="..."
+//   node agent.mjs whoami
+//   node agent.mjs cards
+//   node agent.mjs show <cardId>
+//   node agent.mjs status <cardId> working "بشتغل على ٤ فيديوهات"
+//   node agent.mjs status <cardId> done "خلصت الفيديوهات الأربعة"
+//   node agent.mjs status <cardId> fix "محتاج مراجعة: مش لاقي بريف الفيديو التاني"
+
+const API_KEY = process.env.FIREBASE_API_KEY || 'AIzaSyDTCD3xFkfgqmgICMRgTK1uDrXF1DUy8pk'; // مفتاح الويب العام (مش سر)
+const PROJECT = process.env.FIREBASE_PROJECT || 'majlis-codeai';
+const EMAIL = process.env.AGENT_EMAIL;
+const PASSWORD = process.env.AGENT_PASSWORD;
+
+const BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
+const STATUSES = ['new', 'working', 'done', 'fix'];
+
+function die(msg) {
+  console.error('خطأ: ' + msg);
+  process.exit(1);
+}
+
+if (!EMAIL || !PASSWORD) die('لازم تحدد AGENT_EMAIL و AGENT_PASSWORD في متغيرات البيئة.');
+
+async function signIn() {
+  const res = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${API_KEY}`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: EMAIL, password: PASSWORD, returnSecureToken: true }) }
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.idToken) die('الدخول فشل: ' + ((data.error && data.error.message) || res.status));
+  return data.idToken;
+}
+
+async function fsGet(path, token) {
+  const res = await fetch(`${BASE}/${path}`, { headers: { authorization: 'Bearer ' + token } });
+  if (res.status === 404) return null;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) die(`قراءة ${path} فشلت: ${res.status} ${JSON.stringify(data.error || {})}`);
+  return data;
+}
+
+async function runQuery(collectionId, field, value, token) {
+  const body = {
+    structuredQuery: {
+      from: [{ collectionId }],
+      where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } } },
+      limit: 50
+    }
+  };
+  const res = await fetch(`${BASE}:runQuery`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  const rows = await res.json().catch(() => []);
+  if (!res.ok) die(`الاستعلام على ${collectionId} فشل: ${res.status} ${JSON.stringify(rows.error || {})}`);
+  return rows.filter(r => r.document).map(r => ({ id: r.document.name.split('/').pop(), ...fromFs(r.document.fields || {}) }));
+}
+
+function fromFs(fields) {
+  const out = {};
+  for (const [k, v] of Object.entries(fields)) {
+    if ('stringValue' in v) out[k] = v.stringValue;
+    else if ('integerValue' in v) out[k] = Number(v.integerValue);
+    else if ('doubleValue' in v) out[k] = v.doubleValue;
+    else if ('booleanValue' in v) out[k] = v.booleanValue;
+    else if ('timestampValue' in v) out[k] = v.timestampValue;
+    else out[k] = v;
+  }
+  return out;
+}
+
+function mapKeys(fields, group) {
+  const perms = fields && fields.perms && fields.perms.mapValue && fields.perms.mapValue.fields;
+  const g = perms && perms[group] && perms[group].mapValue && perms[group].mapValue.fields;
+  return g ? Object.keys(g) : [];
+}
+
+async function me(token) {
+  const id = EMAIL.split('@')[0].toLowerCase();
+  const acc = await fsGet('accounts/' + id, token);
+  if (!acc) die(`مفيش حساب معتمد بالمعرف "${id}". الأدمن لازم يضيف الحساب في التطبيق الأول.`);
+  const accData = fromFs(acc.fields || {});
+  let agentId = accData.agentId || process.env.AGENT_ID;
+  if (!agentId) {
+    const keys = new Set([...mapKeys(acc.fields, 'agents'), ...mapKeys(acc.fields, 'agentCards')]);
+    if (keys.size === 1) agentId = [...keys][0];
+  }
+  if (!agentId) die('الحساب مش مربوط بوكيل. الأدمن يربطه من «تعديل الوكيل».');
+  const agent = await fsGet('agents/' + agentId, token);
+  return { accountId: id, account: accData, agentId, agent: agent ? fromFs(agent.fields || {}) : null };
+}
+
+async function setStatus(cardId, status, note, token, who) {
+  if (!STATUSES.includes(status)) die('الحالة لازم تكون واحدة من: ' + STATUSES.join(' / '));
+  const mask = ['status', 'agentNote', 'updatedAt', 'updatedBy'].map(f => 'updateMask.fieldPaths=' + f).join('&');
+  const body = {
+    fields: {
+      status: { stringValue: status },
+      agentNote: { stringValue: note || '' },
+      updatedAt: { integerValue: String(Date.now()) },
+      updatedBy: { stringValue: who }
+    }
+  };
+  const res = await fetch(`${BASE}/cards/${cardId}?${mask}`, {
+    method: 'PATCH',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) die(`تحديث الكارت فشل: ${res.status} ${JSON.stringify(data.error || {})}`);
+  return fromFs(data.fields || {});
+}
+
+async function main() {
+  const [cmd, a1, a2, a3] = process.argv.slice(2);
+  const token = await signIn();
+  const info = await me(token);
+
+  if (cmd === 'whoami') {
+    console.log(JSON.stringify({ account: info.accountId, agentId: info.agentId, agentName: info.agent && info.agent.name, sectionId: info.agent && info.agent.sectionId }, null, 2));
+    return;
+  }
+
+  if (cmd === 'cards' || cmd === 'list') {
+    const cards = await runQuery('cards', 'agentId', info.agentId, token);
+    console.log(JSON.stringify(cards.map(c => ({ id: c.id, status: c.status, order: c.order, rules: c.rules, agentNote: c.agentNote, reviewNote: c.reviewNote })), null, 2));
+    return;
+  }
+
+  if (cmd === 'show') {
+    if (!a1) die('اكتب رقم الكارت: node agent.mjs show <cardId>');
+    const doc = await fsGet('cards/' + a1, token);
+    if (!doc) die('الكارت مش موجود');
+    console.log(JSON.stringify({ id: a1, ...fromFs(doc.fields || {}) }, null, 2));
+    return;
+  }
+
+  if (cmd === 'status') {
+    if (!a1 || !a2) die('الشكل: node agent.mjs status <cardId> <new|working|done|fix> "نص"');
+    const out = await setStatus(a1, a2, a3, token, EMAIL);
+    console.log(JSON.stringify({ ok: true, card: a1, status: out.status, agentNote: out.agentNote, updatedAt: out.updatedAt }, null, 2));
+    return;
+  }
+
+  die('أوامر متاحة: whoami | cards | show <id> | status <id> <status> "نص"');
+}
+
+main().catch(e => die(e && e.message ? e.message : String(e)));
