@@ -240,6 +240,9 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
   background:rgba(255,255,255,.97);border-radius:18px;padding:12px 14px;
   box-shadow:0 10px 26px rgba(0,0,0,.28);
 }
+.rb-head{display:flex;align-items:center;gap:10px}
+.rb-av{width:42px;height:42px;border-radius:50%;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;overflow:hidden;flex:0 0 auto}
+.rb-av img{width:100%;height:100%;object-fit:cover}
 .rb-name{font-size:15px;font-weight:800;color:var(--ink)}
 .rb-sub{font-size:11.5px;color:var(--muted);margin-top:2px}
 .rb-status{margin-top:8px;font-size:13px;font-weight:700;line-height:1.6;padding:8px 10px;border-radius:12px}

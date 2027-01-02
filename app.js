@@ -688,15 +688,14 @@ function roomLayout() {
   const agents = state.agents.slice();
   const desks = [];
   // مكاتب المديرين فوق
-  const dirs = DIRECTORS;
-  dirs.forEach((d, i) => {
-    desks.push({ kind: 'director', id: d.id, name: d.name, color: d.color, x: 240 + i * 360, y: 200, w: 210, h: 110 });
+  DIRECTORS.forEach((d, i) => {
+    desks.push({ kind: 'director', id: d.id, name: d.name, color: d.color, x: 76 + i * 134, y: 228, w: 118, h: 66 });
   });
-  // مكاتب الوكلاء في صفوف
-  const cols = 4, gapX = 300, gapY = 250, startX = 210, startY = 470;
+  // مكاتب الوكلاء في صفوف (عمودين عشان الموبايل)
+  const cols = 2, gapX = 200, gapY = 205, startX = 100, startY = 470;
   agents.forEach((a, i) => {
     const c = i % cols, r = Math.floor(i / cols);
-    desks.push({ kind: 'agent', id: a.id, agent: a, x: startX + c * gapX, y: startY + r * gapY, w: 170, h: 92 });
+    desks.push({ kind: 'agent', id: a.id, agent: a, x: startX + c * gapX, y: startY + r * gapY, w: 168, h: 92 });
   });
   return desks;
 }
@@ -717,8 +716,9 @@ function renderRoom(main) {
   const canvas = $('#roomCanvas');
   const wrap = $('#roomWrap');
   const desks = roomLayout();
-  const world = { w: 1400, h: 1000 };
-  const player = { x: 700, y: 780, r: 16 };
+  const world = { w: 420, h: 1520 };
+  const zoom = 1;
+  const player = { x: 210, y: 1350, r: 15 };
 
   function size() {
     const w = wrap.clientWidth;
@@ -732,8 +732,9 @@ function renderRoom(main) {
   }
 
   function cam() {
-    return { x: Math.max(0, Math.min(world.w - room.w, player.x - room.w / 2)),
-             y: Math.max(0, Math.min(world.h - room.h, player.y - room.h / 2)) };
+    const vw = room.w / zoom, vh = room.h / zoom;
+    const ax = (t, total, view) => (total <= view ? (total - view) / 2 : Math.max(0, Math.min(total - view, t)));
+    return { x: ax(player.x - vw / 2, world.w, vw), y: ax(player.y - vh / 2, world.h, vh), vw, vh };
   }
 
   function draw() {
@@ -749,6 +750,7 @@ function renderRoom(main) {
 
     // بلاط الأرضية
     ctx.save();
+    ctx.scale(zoom, zoom);
     ctx.translate(-c.x, -c.y);
     ctx.strokeStyle = 'rgba(255,255,255,.045)';
     ctx.lineWidth = 1;
@@ -757,9 +759,27 @@ function renderRoom(main) {
 
     // حيطة علوية
     ctx.fillStyle = '#16203a';
-    ctx.fillRect(0, 0, world.w, 150);
+    ctx.fillRect(c.x - 4, 0, c.vw + 8, 150);
     ctx.fillStyle = 'rgba(255,255,255,.06)';
-    ctx.fillRect(0, 148, world.w, 3);
+    ctx.fillRect(c.x - 4, 148, c.vw + 8, 3);
+    // لوحة الشركة على الحيطة
+    ctx.fillStyle = 'rgba(255,255,255,.07)';
+    ctx.fillRect(world.w / 2 - 74, 46, 148, 46);
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.font = '800 20px Cairo, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('الشركة', world.w / 2, 70);
+    // سجادة
+    ctx.fillStyle = 'rgba(56,189,248,.06)';
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(24, 300, world.w - 48, world.h - 340, 26) : ctx.rect(24, 300, world.w - 48, world.h - 340);
+    ctx.fill();
+    // نباتات على الأطراف
+    [150, 250, 330].forEach((py, i) => {
+      const px = i % 2 ? world.w - 20 : 20;
+      ctx.fillStyle = '#0f2a22'; ctx.fillRect(px - 9, py + 8, 18, 16);
+      ctx.fillStyle = '#1f6f52';
+      ctx.beginPath(); ctx.ellipse(px, py, 13, 17, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(px - 9, py - 8, 8, 11, .5, 0, Math.PI * 2); ctx.fill();
+    });
 
     // المكاتب
     desks.forEach(d => drawDesk(ctx, d, c));
@@ -773,7 +793,7 @@ function renderRoom(main) {
     const x = d.x, y = d.y, w = d.w, h = d.h;
     // ظل
     ctx.fillStyle = 'rgba(0,0,0,.35)';
-    ctx.beginPath(); ctx.ellipse(x, y + h * 0.62, w * 0.55, h * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x, y + h * 0.58, w * 0.46, h * 0.26, 0, 0, Math.PI * 2); ctx.fill();
     // سطح المكتب (شبه منحرف خفيف)
     ctx.beginPath();
     ctx.moveTo(x - w / 2, y + h / 2);
@@ -795,16 +815,17 @@ function renderRoom(main) {
     ctx.fillRect(x - 15, y - 3, 30, 2.5);
 
     // الشخص
-    const px = x, py = y - h * 0.55;
-    ctx.beginPath(); ctx.arc(px, py, 26, 0, Math.PI * 2);
+    const px = x, py = y - h * 0.62;
+    const rr = d.kind === 'director' ? 22 : 26;
+    ctx.beginPath(); ctx.arc(px, py, rr, 0, Math.PI * 2);
     ctx.fillStyle = d.kind === 'director' ? d.color : colorFor(d.agent.name);
     ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2; ctx.stroke();
 
     if (d.kind === 'agent' && d.agent.photo && roomImages[d.agent.id] && roomImages[d.agent.id].complete) {
       ctx.save();
-      ctx.beginPath(); ctx.arc(px, py, 24, 0, Math.PI * 2); ctx.clip();
-      ctx.drawImage(roomImages[d.agent.id], px - 24, py - 24, 48, 48);
+      ctx.beginPath(); ctx.arc(px, py, rr - 2, 0, Math.PI * 2); ctx.clip();
+      ctx.drawImage(roomImages[d.agent.id], px - rr + 2, py - rr + 2, (rr - 2) * 2, (rr - 2) * 2);
       ctx.restore();
     } else {
       ctx.fillStyle = '#fff'; ctx.font = '700 20px Cairo, sans-serif';
@@ -816,7 +837,9 @@ function renderRoom(main) {
     ctx.fillStyle = 'rgba(255,255,255,.92)';
     ctx.font = '700 13px Cairo, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.fillText(d.kind === 'director' ? d.name : d.agent.name, x, y + h / 2 + 20);
+    ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 6;
+    ctx.fillText(d.kind === 'director' ? d.name + ' · مدير' : d.agent.name, x, y + h / 2 + 30);
+    ctx.shadowBlur = 0;
 
     // نقطة الحالة
     if (d.kind === 'agent') {
@@ -877,15 +900,20 @@ function renderRoom(main) {
       if (dist < bd) { bd = dist; best = d; }
     });
     const bubble = $('#roomBubble');
-    if (best && bd < 190) {
+    if (best && bd < 135) {
       if (currentId !== best.id) {
         currentId = best.id;
         const a = best.agent;
         const st = agentStatusText(a);
         const sec = state.sections.find(x => x.id === a.sectionId);
         bubble.innerHTML = `
-          <div class="rb-name">${esc(a.name)}</div>
-          <div class="rb-sub">${esc(sec ? sec.name : '')}${a.role ? ' · ' + esc(a.role) : ''}</div>
+          <div class="rb-head">
+            <div class="rb-av">${a.photo ? `<img src="${esc(a.photo)}" alt="">` : esc(initialOf(a.name))}</div>
+            <div>
+              <div class="rb-name">${esc(a.name)}</div>
+              <div class="rb-sub">${esc(sec ? sec.name : '')}${a.role ? ' · ' + esc(a.role) : ''}</div>
+            </div>
+          </div>
           <div class="rb-status ${st.kind}">${esc(st.text)}</div>`;
         bubble.classList.remove('hidden');
       }
