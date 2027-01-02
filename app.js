@@ -264,7 +264,7 @@ function syncSectionSubs() {
       snap.docChanges().forEach(ch => { if (ch.type === 'removed') delete secData.agents[ch.doc.id]; });
       applySecData();
     }, err => console.warn('agents', err)));
-    unsubs.push(onSnapshot(query(collectionGroup(db, 'cards'), where('sectionId', '==', id)), snap => {
+    if (isAdmin()) unsubs.push(onSnapshot(query(collectionGroup(db, 'cards'), where('sectionId', '==', id)), snap => {
       snap.forEach(d => { secData.cards[d.id] = { id: d.id, ...d.data() }; });
       snap.docChanges().forEach(ch => { if (ch.type === 'removed') delete secData.cards[ch.doc.id]; });
       applySecData();
@@ -277,6 +277,15 @@ function syncSectionSubs() {
     want['ag:' + aid] = () => [onSnapshot(doc(db, 'agents', aid), snap => {
       if (snap.exists()) { secData.agents[aid] = { id: aid, ...snap.data() }; applySecData(); }
     }, err => console.warn('agent', err))];
+  });
+
+  visibleAgents().forEach(ag => {
+    if (want['cd:' + ag.id]) return;
+    want['cd:' + ag.id] = () => [onSnapshot(collection(db, 'agents', ag.id, 'cards'), snap => {
+      snap.forEach(d => { secData.cards[d.id] = { id: d.id, ...d.data(), agentId: ag.id }; });
+      snap.docChanges().forEach(ch => { if (ch.type === 'removed') delete secData.cards[ch.doc.id]; });
+      applySecData();
+    }, err => console.warn('cards', err))];
   });
 
   Object.keys(p.agentCards || {}).forEach(aid => {
