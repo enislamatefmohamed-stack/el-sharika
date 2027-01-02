@@ -997,9 +997,9 @@ function renderRoom(main) {
   const canvas = $('#roomCanvas');
   const wrap = $('#roomWrap');
   const desks = roomLayout();
-  const world = { w: 420, h: 1520 };
+  const world = { w: 420, h: 1180 };
   const zoom = 1;
-  const player = { x: 210, y: 1350, r: 15 };
+  const player = { x: 210, y: 1060, r: 15 };
 
   function size() {
     const w = wrap.clientWidth;
@@ -1165,14 +1165,31 @@ function renderRoom(main) {
   }
 
   function drawPlayer(ctx, p, c) {
-    ctx.beginPath(); ctx.ellipse(p.x, p.y + 10, 16, 7, 0, 0, Math.PI * 2);
+    const hr = 12, bw = hr * 2.1, bh = hr * 2.6;
+    const topY = p.y + hr * 0.75;
+    ctx.beginPath(); ctx.ellipse(p.x, topY + bh + 4, bw * 0.55, 5, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fill();
-    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-    ctx.fillStyle = '#38bdf8'; ctx.fill();
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.fillStyle = '#0ea5e9';
+    rrect(ctx, p.x - bw / 2 - 6, topY + 4, 6, bh * 0.5, 3); ctx.fill();
+    rrect(ctx, p.x + bw / 2, topY + 4, 6, bh * 0.5, 3); ctx.fill();
+    rrect(ctx, p.x - bw / 2, topY, bw, bh, hr * 0.55); ctx.fill();
+    ctx.fillStyle = '#e8b98f';
+    ctx.fillRect(p.x - hr * 0.28, p.y + hr * 0.6, hr * 0.56, hr * 0.5);
+    ctx.beginPath(); ctx.arc(p.x, p.y, hr, 0, Math.PI * 2);
+    ctx.fillStyle = '#f0c9a6'; ctx.fill();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - hr * 0.18, hr * 0.98, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.lineTo(p.x + hr * 0.9, p.y - hr * 0.2);
+    ctx.lineTo(p.x - hr * 0.9, p.y - hr * 0.2);
+    ctx.closePath(); ctx.fillStyle = 'rgba(30,41,59,.85)'; ctx.fill();
+    ctx.fillStyle = 'rgba(30,41,59,.85)';
+    ctx.beginPath(); ctx.arc(p.x - hr * 0.34, p.y + hr * 0.1, 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x + hr * 0.34, p.y + hr * 0.1, 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x, p.y, hr, 0, Math.PI * 2);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.95)';
     ctx.font = '700 11px Cairo, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.fillText('إنت', p.x, p.y + 20);
+    ctx.fillText('إنت', p.x, topY + bh + 8);
   }
 
   // صور الوكلاء
