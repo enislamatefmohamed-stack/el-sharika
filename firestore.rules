@@ -96,6 +96,16 @@ service cloud.firestore {
           .hasOnly(['email','name','lastSeenAt','hasPassword','existsInAuth','existsCheckedAt','createdAt','kind','directorId','role']));
       allow delete: if isAdmin();
     }
+    match /members/{id} {
+      allow read: if isAdmin() || (approved() && canAnyPage());
+      allow write: if isAdmin();
+    }
+    match /requests/{r} {
+      allow read: if isAdmin() || (approved() && (resource.data.fromId == myId() || resource.data.toId == myId()));
+      allow create: if approved() && request.resource.data.fromId == myId() && request.resource.data.toId != myId();
+      allow update: if isAdmin() || (approved() && (resource.data.toId == myId() || resource.data.fromId == myId()));
+      allow delete: if false;
+    }
     match /audit/{x} {
       allow read: if isAdmin();
       allow create: if approved();

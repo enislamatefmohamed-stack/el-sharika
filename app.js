@@ -82,6 +82,8 @@ const state = {
   cards: [],
   accounts: [],
   chat: [],
+  requests: [],
+  members: [],
   route: { name: 'home', params: {} },
   filter: 'all',
   perms: null,          // { pages:[], sectionsAll:bool, sections:[] } — للأدمن null = كل حاجة
@@ -325,6 +327,40 @@ async function loadCloud() {
     }, err => console.warn('accounts', err));
   }
 
+  // الأعضاء (اسم بس) — يشوفها أي حساب معتمد
+  onSnapshot(query(collection(db, 'members')), snap => {
+    const list = [];
+    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+    state.members = list.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
+    if (isAdmin()) syncMembers();
+    render();
+  }, err => console.warn('members', err));
+
+  // الطلبات — مستمع لايف على الوارد والصادر
+  if (can('orders') || isAdmin()) {
+    const me = myAccountId();
+    const mergeReq = (list) => {
+      const map = new Map(state.requests.map(r => [r.id, r]));
+      list.forEach(r => map.set(r.id, r));
+      state.requests = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      checkNewRequests();
+      render();
+    };
+    onSnapshot(query(collection(db, 'requests'), where('toId', '==', me)), snap => {
+      const list = [];
+      snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+      mergeReq(list);
+    }, err => console.warn('requests-in', err));
+    onSnapshot(query(collection(db, 'requests'), where('fromId', '==', me)), snap => {
+      const list = [];
+      snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+      mergeReq(list);
+    }, err => console.warn('requests-out', err));
+    if (!window.__reqPoll) {
+      window.__reqPoll = setInterval(() => { checkNewRequests(); }, 5000);
+    }
+  }
+
   if (can('room')) {
     onSnapshot(query(collection(db, 'chat')), snap => {
       const list = [];
@@ -354,6 +390,21 @@ async function loadMyPerms(user) {
     console.warn('perms', e);
     state.perms = { pages: {}, sectionsAll: 'none', sections: {} };
   }
+}
+
+let lastMembersSync = 0;
+async function syncMembers() {
+  if (!isAdmin() || !fb || state.mode !== 'cloud') return;
+  if (Date.now() - lastMembersSync < 60000) return;
+  lastMembersSync = Date.now();
+  const { fsMod, db } = fb;
+  try {
+    const rows = accountRows();
+    for (const r of rows) {
+      const name = r.name || r.agentName || String(r.email || r.id).split('@')[0];
+      await fsMod.setDoc(fsMod.doc(db, 'members', r.id), { id: r.id, name }, { merge: true });
+    }
+  } catch (e) { console.warn('members sync', e); }
 }
 
 async function seedAccounts() {
@@ -666,17 +717,141 @@ function renderCard(main, cid) {
   const dc = $('#delCardBtn'); if (dc) dc.onclick = () => confirmDeleteCard(c);
 }
 
+function myAccountId() {
+  if (!state.user || !state.user.email) return 'demo';
+  return String(state.user.email).split('@')[0].toLowerCase();
+}
+
+function reqStatus(r) {
+  return r.status === 'answered' ? { cls: 'done', label: 'تم الرد' } : { cls: 'working', label: 'مستني' };
+}
+
+function requestItem(r, mine) {
+  const st = reqStatus(r);
+  return `<div class="oc req-item" data-req="${esc(r.id)}">
+    <div class="oc-top"><span class="oc-time">${fmtTime(r.createdAt)}</span>
+      <span class="chip ${st.cls}"><i></i>${st.label}</span></div>
+    <div class="oc-agent">${mine ? 'إلى: ' + esc(r.toName || '') : 'من: ' + esc(r.fromName || '')}</div>
+    <p class="oc-text">${esc(r.text || '')}</p>
+    ${r.reply ? `<div class="oc-note" style="background:#ecfdf5;color:#065f46"><b>الرد:</b> ${esc(r.reply)}</div>` : ''}
+  </div>`;
+}
+
 function renderOrders(main) {
   setSubtitle('الطلبات');
-  const f = state.filter;
-  const list = visibleCards().filter(c => f === 'all' ? true : c.status === f);
-  const chips = [['all', 'الكل'], ['new', 'جديد'], ['working', 'شغال'], ['done', 'تم التنفيذ'], ['fix', 'محتاج مراجعة']];
+  const me = myAccountId();
+  const members = (state.members || []).filter(m => m.id !== me);
+  const incoming = state.requests.filter(r => r.toId === me);
+  const outgoing = state.requests.filter(r => r.fromId === me);
+  const pendingIn = incoming.filter(r => r.status !== 'answered');
+
   main.innerHTML = `
-    <div class="page-head"><div><h1 class="page-title">الطلبات</h1><div class="page-sub">${ar2(visibleCards().length)} كارت في الشركة</div></div></div>
-    <div class="filters">${chips.map(([k, l]) => `<button class="filter ${f === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
-    <div id="ordList">${list.length ? list.map(c => cardItem(c, true)).join('') : `<div class="empty"><b>مفيش حاجة هنا</b>جرّب فلتر تاني.</div>`}</div>`;
-  $$('.filter').forEach(b => b.onclick = () => { state.filter = b.dataset.f; render(); });
-  $$('#ordList .oc').forEach(el => el.onclick = () => location.hash = '#/c/' + el.dataset.card);
+    <div class="page-head"><div><h1 class="page-title">الطلبات</h1>
+      <div class="page-sub">${ar2(pendingIn.length)} طلب مستني رد</div></div></div>
+
+    <div class="section-title">الأعضاء</div>
+    <div id="memList">
+      ${members.length ? members.map(m => `
+        <button class="card member-row" data-mem="${esc(m.id)}">
+          <div class="avatar" style="background:${colorFor(m.name || m.id)}">${esc(initialOf(m.name || m.id))}</div>
+          <div class="card-body"><div class="card-name">${esc(m.name || m.id)}</div></div>
+          <span class="chev">طلب ←</span>
+        </button>`).join('') : '<div class="empty"><b>مفيش أعضاء تانيين</b>لسه مفيش حساب تاني متسجل.</div>'}
+    </div>
+
+    ${incoming.length ? `<div class="section-title">وارد ليك</div><div id="inList">${incoming.map(r => requestItem(r, false)).join('')}</div>` : ''}
+
+    ${outgoing.length ? `<div class="section-title">طلباتك</div><div id="outList">${outgoing.map(r => requestItem(r, true)).join('')}</div>` : ''}
+    <div style="height:14px"></div>`;
+
+  $$('[data-mem]').forEach(b => b.onclick = () => {
+    const m = members.find(x => x.id === b.dataset.mem);
+    if (m) openNewRequest(m);
+  });
+  $$('#inList .req-item').forEach(el => el.onclick = () => {
+    const r = incoming.find(x => x.id === el.dataset.req);
+    if (r && r.status !== 'answered') openReplyRequest(r);
+  });
+}
+
+function openNewRequest(member) {
+  openSheet('طلب لـ ' + (member.name || member.id), `
+    <label class="fld"><span>اكتب الطلب</span><textarea id="reqText" placeholder="اكتب اللي محتاجه من العضو…"></textarea></label>
+    <button class="btn primary" id="sendReq">ابعت الطلب</button>
+    <div id="reqRes"></div>`);
+  const btn = $('#sendReq');
+  btn.onclick = async () => {
+    const t = $('#reqText').value.trim();
+    if (!t) return;
+    btn.disabled = true; btn.textContent = 'بيبعت…';
+    const me = myAccountId();
+    const myName = (state.members.find(m => m.id === me) || {}).name || (state.user ? state.user.email.split('@')[0] : 'أنا');
+    const req = { fromId: me, fromName: myName, toId: member.id, toName: member.name || member.id, text: t, status: 'pending', createdAt: Date.now() };
+    try {
+      if (state.mode === 'cloud' && fb) {
+        await fb.fsMod.addDoc(fb.fsMod.collection(fb.db, 'requests'), req);
+      } else {
+        state.requests.unshift({ id: uid(), ...req });
+      }
+      closeSheet(); render();
+    } catch (e) {
+      $('#reqRes').innerHTML = '<p class="login-err">' + esc(String(e.message || e)) + '</p>';
+      btn.disabled = false; btn.textContent = 'ابعت الطلب';
+    }
+  };
+}
+
+function openReplyRequest(r) {
+  openSheet('رد على ' + (r.fromName || ''), `
+    <div class="oc" style="margin-bottom:12px"><p class="oc-text">${esc(r.text || '')}</p></div>
+    <label class="fld"><span>ردك</span><textarea id="repText" placeholder="اكتب الرد…"></textarea></label>
+    <button class="btn primary" id="sendRep">ابعت الرد</button>
+    <div id="repRes"></div>`);
+  const btn = $('#sendRep');
+  btn.onclick = async () => {
+    const t = $('#repText').value.trim();
+    if (!t) return;
+    btn.disabled = true; btn.textContent = 'بيبعت…';
+    try {
+      if (state.mode === 'cloud' && fb) {
+        await fb.fsMod.updateDoc(fb.fsMod.doc(fb.db, 'requests', r.id), { reply: t, status: 'answered', repliedAt: Date.now() });
+      } else {
+        const x = state.requests.find(y => y.id === r.id);
+        if (x) { x.reply = t; x.status = 'answered'; x.repliedAt = Date.now(); }
+      }
+      closeSheet(); render();
+    } catch (e) {
+      $('#repRes').innerHTML = '<p class="login-err">' + esc(String(e.message || e)) + '</p>';
+      btn.disabled = false; btn.textContent = 'ابعت الرد';
+    }
+  };
+}
+
+const seenReq = new Set();
+function notifyRequest(r) {
+  let el = document.getElementById('reqToast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'reqToast';
+    el.className = 'req-toast';
+    document.body.appendChild(el);
+  }
+  el.innerHTML = `<div>طلب جديد من <b>${esc(r.fromName || '')}</b></div><button id="reqToastBtn">افتح</button>`;
+  el.classList.add('on');
+  const b = el.querySelector('#reqToastBtn');
+  if (b) b.onclick = () => { el.classList.remove('on'); location.hash = '#/orders'; };
+  setTimeout(() => el.classList.remove('on'), 15000);
+}
+
+function checkNewRequests() {
+  const me = myAccountId();
+  state.requests.forEach(r => {
+    if (r.toId !== me || r.status === 'answered') return;
+    if (seenReq.has(r.id)) return;
+    seenReq.add(r.id);
+    notifyRequest(r);
+    render();
+  });
 }
 
 function accStatus(a) {
