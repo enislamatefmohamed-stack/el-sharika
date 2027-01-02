@@ -955,13 +955,13 @@ function roomLayout() {
   const desks = [];
   // مكاتب المديرين فوق
   DIRECTORS.forEach((d, i) => {
-    desks.push({ kind: 'director', id: d.id, name: d.name, color: d.color, x: 76 + i * 134, y: 228, w: 118, h: 66 });
+    desks.push({ kind: 'director', id: d.id, name: d.name, color: d.color, x: 62 + i * 118, y: 300, w: 108, h: 64 });
   });
   // مكاتب الوكلاء في صفوف (عمودين عشان الموبايل)
-  const cols = 2, gapX = 200, gapY = 205, startX = 100, startY = 470;
+  const cols = 2, gapX = 176, gapY = 215, startX = 90, startY = 560;
   roomAgents.forEach((a, i) => {
     const c = i % cols, r = Math.floor(i / cols);
-    desks.push({ kind: 'agent', id: a.id, agent: a, x: startX + c * gapX, y: startY + r * gapY, w: 168, h: 92 });
+    desks.push({ kind: 'agent', id: a.id, agent: a, x: startX + c * gapX, y: startY + r * gapY, w: 158, h: 90 });
   });
   return desks;
 }
@@ -997,9 +997,11 @@ function renderRoom(main) {
   const canvas = $('#roomCanvas');
   const wrap = $('#roomWrap');
   const desks = roomLayout();
-  const world = { w: 420, h: 1180 };
+  const lastDeskY = desks.length ? Math.max.apply(null, desks.map(d => d.y)) : 560;
+  const world = { w: 360, h: Math.max(1220, lastDeskY + 320) };
   const zoom = 1;
-  const player = { x: 210, y: 1060, r: 15 };
+  // «إنت» يبدأ في المساحة الفاضية تحت صف المديرين — مش فوق أي مكتب
+  const player = { x: 180, y: 400, r: 15 };
 
   function size() {
     const w = wrap.clientWidth;
@@ -1207,7 +1209,7 @@ function renderRoom(main) {
     if (!dragging) return;
     const p = pt(e);
     const dx = p.x - last.x, dy = p.y - last.y;
-    player.x = Math.max(40, Math.min(world.w - 40, player.x - dx * 1.15));
+    player.x = Math.max(30, Math.min(world.w - 30, player.x - dx * 1.15));
     player.y = Math.max(180, Math.min(world.h - 40, player.y - dy * 1.15));
     last = p;
     draw(); nearest();
