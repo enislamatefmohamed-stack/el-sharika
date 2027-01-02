@@ -108,7 +108,7 @@ function normLevel(v) {
 function myPerms() {
   if (isAdmin()) {
     const pages = {}; ALL_PAGES().forEach(k => pages[k] = 'write');
-    return { pages, sectionsAll: 'write', sections: {} };
+    return { pages, sectionsAll: 'write', sections: {}, agents: {}, agentCards: {} };
   }
   const p = state.perms || {};
   const pages = {};
@@ -117,7 +117,11 @@ function myPerms() {
   const sections = {};
   if (Array.isArray(p.sections)) p.sections.forEach(k => sections[k] = 'write');
   else if (p.sections && typeof p.sections === 'object') Object.keys(p.sections).forEach(k => sections[k] = normLevel(p.sections[k]));
-  return { pages, sectionsAll: normLevel(p.sectionsAll === true ? 'write' : p.sectionsAll), sections };
+  const agents = {};
+  if (p.agents && typeof p.agents === 'object') Object.keys(p.agents).forEach(k => agents[k] = normLevel(p.agents[k]));
+  const agentCards = {};
+  if (p.agentCards && typeof p.agentCards === 'object') Object.keys(p.agentCards).forEach(k => agentCards[k] = normLevel(p.agentCards[k]));
+  return { pages, sectionsAll: normLevel(p.sectionsAll === true ? 'write' : p.sectionsAll), sections, agents, agentCards };
 }
 function pageLevel(page) { return myPerms().pages[page] || 'none'; }
 function can(page) { return isAdmin() || pageLevel(page) !== 'none'; }
@@ -131,10 +135,24 @@ function sectionLevel(sid) {
   if (own === 'read' || p.sectionsAll === 'read') return 'read';
   return 'none';
 }
+function agentLevel(aid) {
+  if (isAdmin()) return 'write';
+  const p = myPerms();
+  return (p.agents && p.agents[aid]) || 'none';
+}
+function agentCardLevel(aid) {
+  if (isAdmin()) return 'write';
+  const p = myPerms();
+  return (p.agentCards && p.agentCards[aid]) || 'none';
+}
+function canAgent(aid) { return isAdmin() || agentLevel(aid) !== 'none'; }
+function canAgentWrite(aid) { return isAdmin() || agentLevel(aid) === 'write'; }
+function canAgentCards(aid) { return isAdmin() || agentCardLevel(aid) !== 'none'; }
 function canSection(sid) { return isAdmin() || sectionLevel(sid) !== 'none'; }
 function canSectionWrite(sid) { return isAdmin() || sectionLevel(sid) === 'write'; }
 function visibleSections() { return state.sections.filter(s => canSection(s.id)); }
-function visibleCards() { return state.cards.filter(c => canSection(c.sectionId)); }
+function visibleAgents() { return state.agents.filter(a => canSection(a.sectionId) || canAgent(a.id)); }
+function visibleCards() { return state.cards.filter(c => canSection(c.sectionId) || canAgentCards(c.agentId)); }
 function pageOfRoute(r) {
   if (r.name === 'orders') return 'orders';
   if (r.name === 'status') return 'status';
@@ -223,13 +241,12 @@ function applySecData() {
 function syncSectionSubs() {
   if (!fb) return;
   const { fsMod, db } = fb;
-  const { collection, onSnapshot, query, where } = fsMod;
-  const ids = visibleSections().map(x => x.id);
-  Object.keys(secSubs).forEach(id => {
-    if (ids.indexOf(id) < 0) { secSubs[id].forEach(u => u()); delete secSubs[id]; }
-  });
-  ids.forEach(id => {
-    if (secSubs[id]) return;
+  const { collection, doc, onSnapshot, query, where } = fsMod;
+  const p = myPerms();
+  const secIds = visibleSections().map(x => x.id);
+  const want = {};
+
+  secIds.forEach(id => { want['sec:' + id] = () => {
     const unsubs = [];
     unsubs.push(onSnapshot(query(collection(db, 'agents'), where('sectionId', '==', id)), snap => {
       snap.forEach(d => { secData.agents[d.id] = { id: d.id, ...d.data() }; });
@@ -241,7 +258,30 @@ function syncSectionSubs() {
       snap.docChanges().forEach(ch => { if (ch.type === 'removed') delete secData.cards[ch.doc.id]; });
       applySecData();
     }, err => console.warn('cards', err)));
-    secSubs[id] = unsubs;
+    return unsubs;
+  }; });
+
+  Object.keys(p.agents || {}).forEach(aid => {
+    if (p.agents[aid] === 'none' || want['ag:' + aid]) return;
+    want['ag:' + aid] = () => [onSnapshot(doc(db, 'agents', aid), snap => {
+      if (snap.exists()) { secData.agents[aid] = { id: aid, ...snap.data() }; applySecData(); }
+    }, err => console.warn('agent', err))];
+  });
+
+  Object.keys(p.agentCards || {}).forEach(aid => {
+    if (p.agentCards[aid] === 'none' || want['cd:' + aid]) return;
+    want['cd:' + aid] = () => [onSnapshot(query(collection(db, 'cards'), where('agentId', '==', aid)), snap => {
+      snap.forEach(d => { secData.cards[d.id] = { id: d.id, ...d.data() }; });
+      snap.docChanges().forEach(ch => { if (ch.type === 'removed') delete secData.cards[ch.doc.id]; });
+      applySecData();
+    }, err => console.warn('cards', err))];
+  });
+
+  Object.keys(secSubs).forEach(k => {
+    if (!want[k]) { secSubs[k].forEach(u => u()); delete secSubs[k]; }
+  });
+  Object.keys(want).forEach(k => {
+    if (!secSubs[k]) secSubs[k] = want[k]();
   });
 }
 
@@ -508,7 +548,7 @@ function renderSection(main, sid) {
   if (!canSection(sid)) { main.innerHTML = '<div class="empty"><b>مش مسموح</b>مفيش صلاحية على القسم ده.</div>'; return; }
   const d = director(sec.directorId);
   setSubtitle(sec.name);
-  const agents = state.agents.filter(a => a.sectionId === sid);
+  const agents = visibleAgents().filter(a => a.sectionId === sid);
   main.innerHTML = `
     <div class="page-head"><div><h1 class="page-title">${esc(sec.name)}</h1><div class="page-sub">${esc(d.name)} · ${ar2(agents.length)} وكيل</div></div></div>
     ${isAdmin() ? `<div class="adm-row"><button class="btn soft sm" id="editSecBtn">تعديل القسم</button><button class="btn red sm" id="delSecBtn">حذف القسم</button></div>` : ''}
@@ -562,7 +602,7 @@ function cardItem(c, showAgent) {
 function renderAgent(main, aid) {
   const a = agentById(aid);
   if (!a) { main.innerHTML = '<div class="empty">الوكيل مش موجود</div>'; return; }
-  if (!canSection(a.sectionId)) { main.innerHTML = '<div class="empty"><b>مش مسموح</b>مفيش صلاحية على الوكيل ده.</div>'; return; }
+  if (!canSection(a.sectionId) && !canAgent(a.id)) { main.innerHTML = '<div class="empty"><b>مش مسموح</b>مفيش صلاحية على الوكيل ده.</div>'; return; }
   const sec = state.sections.find(x => x.id === a.sectionId);
   setSubtitle(a.name);
   const cards = state.cards.filter(c => c.agentId === aid);
@@ -592,7 +632,7 @@ function renderAgent(main, aid) {
 function renderCard(main, cid) {
   const c = state.cards.find(x => x.id === cid);
   if (!c) { main.innerHTML = '<div class="empty">الكارت مش موجود</div>'; return; }
-  if (!canSection(c.sectionId)) { main.innerHTML = '<div class="empty"><b>مش مسموح</b>مفيش صلاحية على الكارت ده.</div>'; return; }
+  if (!canSection(c.sectionId) && !canAgentCards(c.agentId)) { main.innerHTML = '<div class="empty"><b>مش مسموح</b>مفيش صلاحية على الكارت ده.</div>'; return; }
   const st = ST[c.status] || ST.new;
   setSubtitle('مراجعة الشغل');
   const canReview = isAdmin() && c.status !== 'new';
@@ -767,6 +807,10 @@ function openPerms(acc) {
   if (Array.isArray(p.sections)) p.sections.forEach(k => secsMap[k] = 'write');
   else if (p.sections && typeof p.sections === 'object') Object.keys(p.sections).forEach(k => secsMap[k] = lvl(p.sections[k]));
   const allLevel = lvl(p.sectionsAll);
+  const agentsMap = {};
+  if (p.agents && typeof p.agents === 'object') Object.keys(p.agents).forEach(k => agentsMap[k] = lvl(p.agents[k]));
+  const cardsMap = {};
+  if (p.agentCards && typeof p.agentCards === 'object') Object.keys(p.agentCards).forEach(k => cardsMap[k] = lvl(p.agentCards[k]));
 
   const seg = (attr, val) => `
     <div class="lv-seg" data-lv="${attr}">
@@ -787,6 +831,16 @@ function openPerms(acc) {
       ${seg('sec:' + sc.id, isTheAdmin ? 'write' : (secsMap[sc.id] || 'none'))}
     </div>`).join('');
 
+  const agentRows = state.agents.map(ag => {
+    const sc = state.sections.find(x => x.id === ag.sectionId);
+    return `<div class="perm-item">
+      <div class="perm-name">${esc(ag.name)} <span class="muted">· ${esc(sc ? sc.name : '')}</span></div>
+      ${seg('agent:' + ag.id, isTheAdmin ? 'write' : (agentsMap[ag.id] || 'none'))}
+      <div class="perm-sub">كروت الوكيل</div>
+      ${seg('card:' + ag.id, isTheAdmin ? 'write' : (cardsMap[ag.id] || 'none'))}
+    </div>`;
+  }).join('');
+
   openSheet('صلاحيات — ' + (acc.name || acc.email), `
     <p class="page-sub" dir="ltr" style="text-align:right;margin:0 2px 12px">${esc(acc.email || '')}</p>
     ${isTheAdmin ? '<div class="oc-note" style="margin-bottom:12px">الأدمن عنده كل الصفحات وكل الأقسام «قراءة وكتابة» دايمًا، ومينفعش تتقفل.</div>' : ''}
@@ -800,6 +854,8 @@ function openPerms(acc) {
       </div>
       <div class="perm-secs">${secRows || '<div class="muted" style="padding:10px 6px">مفيش أقسام لسه</div>'}</div>
     </div>
+    <div class="perm-title">الوكلاء وكروتهم</div>
+    <div class="perm-group">${agentRows || '<div class="muted" style="padding:10px 6px">مفيش وكلاء لسه</div>'}</div>
     <button class="btn primary" id="savePerms" style="margin-top:14px" ${isTheAdmin ? 'disabled' : ''}>احفظ الصلاحيات</button>
     <div id="permsRes"></div>`);
 
@@ -818,10 +874,16 @@ function openPerms(acc) {
   const btn = $('#savePerms');
   if (!btn || isTheAdmin) return;
   btn.onclick = async () => {
-    const pages = {}, sections = {};
+    const pages = {}, sections = {}, agents = {}, agentCards = {};
     PAGES.forEach(pg => { const v = state_['page:' + pg.id] || 'none'; if (v !== 'none') pages[pg.id] = v; });
     state.sections.forEach(sc => { const v = state_['sec:' + sc.id] || 'none'; if (v !== 'none') sections[sc.id] = v; });
-    const perms = { pages, sectionsAll: state_['all'] || 'none', sections, updatedAt: Date.now(), updatedBy: state.user ? state.user.email : '' };
+    state.agents.forEach(ag => {
+      const va = state_['agent:' + ag.id] || 'none';
+      if (va !== 'none') agents[ag.id] = va;
+      const vc = state_['card:' + ag.id] || 'none';
+      if (vc !== 'none') agentCards[ag.id] = vc;
+    });
+    const perms = { pages, sectionsAll: state_['all'] || 'none', sections, agents, agentCards, updatedAt: Date.now(), updatedBy: state.user ? state.user.email : '' };
     btn.disabled = true; btn.textContent = 'بيحفظ…';
     try {
       if (state.mode === 'cloud' && fb) {
@@ -951,7 +1013,7 @@ function agentStatusText(a) {
 
 function roomLayout() {
   const agents = state.agents.slice();
-  const roomAgents = state.agents.filter(a => canSection(a.sectionId));
+  const roomAgents = visibleAgents();
   const desks = [];
   // مكاتب المديرين فوق
   DIRECTORS.forEach((d, i) => {

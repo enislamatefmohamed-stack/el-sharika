@@ -48,6 +48,24 @@ service cloud.firestore {
     function canSectionWrite(s) {
       return secLevel(s) == 'write';
     }
+    function agentOwn(a) {
+      return (approved() && 'perms' in me() && 'agents' in me().perms && a in me().perms.agents) ? me().perms.agents[a] : 'none';
+    }
+    function agentCardsOwn(a) {
+      return (approved() && 'perms' in me() && 'agentCards' in me().perms && a in me().perms.agentCards) ? me().perms.agentCards[a] : 'none';
+    }
+    function canAgent(a) {
+      return isAdmin() || (approved() && agentOwn(a) != 'none');
+    }
+    function canAgentWrite(a) {
+      return isAdmin() || (approved() && agentOwn(a) == 'write');
+    }
+    function canAgentCards(a) {
+      return isAdmin() || (approved() && agentCardsOwn(a) != 'none');
+    }
+    function canAgentCardsWrite(a) {
+      return isAdmin() || (approved() && agentCardsOwn(a) == 'write');
+    }
     function canAnyPage() {
       return canPage('home') || canPage('orders') || canPage('status') || canPage('accounts') || canPage('room');
     }
@@ -57,12 +75,12 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
     match /agents/{a} {
-      allow read: if isAdmin() || (approved() && canSection(resource.data.sectionId));
+      allow read: if isAdmin() || (approved() && (canSection(resource.data.sectionId) || canAgent(id)));
       allow create, update, delete: if isAdmin();
     }
     match /cards/{c} {
-      allow read: if isAdmin() || (approved() && canSection(resource.data.sectionId));
-      allow create, update: if isAdmin() || (canPageWrite('orders') && canSectionWrite(request.resource.data.sectionId));
+      allow read: if isAdmin() || (approved() && (canSection(resource.data.sectionId) || canAgentCards(resource.data.agentId)));
+      allow create, update: if isAdmin() || (canPageWrite('orders') && (canSectionWrite(request.resource.data.sectionId) || canAgentCardsWrite(request.resource.data.agentId)));
       allow delete: if isAdmin();
     }
     match /chat/{m} {
