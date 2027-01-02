@@ -670,11 +670,235 @@ function openNewAccount() {
   };
 }
 
+/* ---------- الغرفة: مشهد مكتب لايف ---------- */
+let room = null;
+
+function agentStatusText(a) {
+  const cards = state.cards.filter(c => c.agentId === a.id);
+  const fix = cards.find(c => c.status === 'fix');
+  if (fix) return { kind: 'fix', text: 'محتاج مراجعة: ' + (fix.reviewNote || fix.order) };
+  const working = cards.find(c => c.status === 'working') || cards.find(c => c.status === 'new');
+  if (working) return { kind: 'working', text: 'شغال على: ' + working.order };
+  const done = cards.find(c => c.status === 'done');
+  if (done) return { kind: 'done', text: 'خلص: ' + done.order };
+  return { kind: 'idle', text: 'مكتبه فاضي — مفيش شغل' };
+}
+
+function roomLayout() {
+  const agents = state.agents.slice();
+  const desks = [];
+  // مكاتب المديرين فوق
+  const dirs = DIRECTORS;
+  dirs.forEach((d, i) => {
+    desks.push({ kind: 'director', id: d.id, name: d.name, color: d.color, x: 240 + i * 360, y: 200, w: 210, h: 110 });
+  });
+  // مكاتب الوكلاء في صفوف
+  const cols = 4, gapX = 300, gapY = 250, startX = 210, startY = 470;
+  agents.forEach((a, i) => {
+    const c = i % cols, r = Math.floor(i / cols);
+    desks.push({ kind: 'agent', id: a.id, agent: a, x: startX + c * gapX, y: startY + r * gapY, w: 170, h: 92 });
+  });
+  return desks;
+}
+
 function renderRoom(main) {
   setSubtitle('الغرفة');
   main.innerHTML = `
-    <div class="page-head"><div><h1 class="page-title">الغرفة</h1></div></div>
-    <div class="empty"><b>الغرفة</b>الصفحة جاهزة ومستنية التفاصيل.</div>`;
+    <div class="page-head" style="margin-bottom:6px">
+      <div><h1 class="page-title">الغرفة</h1>
+        <div class="page-sub">اسحب بإيدك عشان تمشي — ولما تقرب من وكيل هيقولك شغال في إيه</div></div>
+    </div>
+    <div id="roomWrap" style="position:relative;border-radius:24px;overflow:hidden;box-shadow:var(--shadow-sm);background:#0f172a">
+      <canvas id="roomCanvas" style="display:block;width:100%;touch-action:none"></canvas>
+      <div id="roomBubble" class="room-bubble hidden"></div>
+      <div id="roomHint" class="room-hint">اسحب عشان تتحرك</div>
+    </div>`;
+
+  const canvas = $('#roomCanvas');
+  const wrap = $('#roomWrap');
+  const desks = roomLayout();
+  const world = { w: 1400, h: 1000 };
+  const player = { x: 700, y: 780, r: 16 };
+
+  function size() {
+    const w = wrap.clientWidth;
+    const h = Math.max(420, Math.min(window.innerHeight - 260, 620));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    canvas.style.height = h + 'px';
+    canvas.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+    room = { w, h, dpr };
+    draw();
+  }
+
+  function cam() {
+    return { x: Math.max(0, Math.min(world.w - room.w, player.x - room.w / 2)),
+             y: Math.max(0, Math.min(world.h - room.h, player.y - room.h / 2)) };
+  }
+
+  function draw() {
+    const ctx = canvas.getContext('2d');
+    const { w, h } = room;
+    const c = cam();
+    ctx.clearRect(0, 0, w, h);
+
+    // أرضية
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#1b2438'); g.addColorStop(1, '#0e1626');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+
+    // بلاط الأرضية
+    ctx.save();
+    ctx.translate(-c.x, -c.y);
+    ctx.strokeStyle = 'rgba(255,255,255,.045)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= world.w; x += 100) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, world.h); ctx.stroke(); }
+    for (let y = 0; y <= world.h; y += 100) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(world.w, y); ctx.stroke(); }
+
+    // حيطة علوية
+    ctx.fillStyle = '#16203a';
+    ctx.fillRect(0, 0, world.w, 150);
+    ctx.fillStyle = 'rgba(255,255,255,.06)';
+    ctx.fillRect(0, 148, world.w, 3);
+
+    // المكاتب
+    desks.forEach(d => drawDesk(ctx, d, c));
+
+    // اللاعب
+    drawPlayer(ctx, player, c);
+    ctx.restore();
+  }
+
+  function drawDesk(ctx, d, c) {
+    const x = d.x, y = d.y, w = d.w, h = d.h;
+    // ظل
+    ctx.fillStyle = 'rgba(0,0,0,.35)';
+    ctx.beginPath(); ctx.ellipse(x, y + h * 0.62, w * 0.55, h * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+    // سطح المكتب (شبه منحرف خفيف)
+    ctx.beginPath();
+    ctx.moveTo(x - w / 2, y + h / 2);
+    ctx.lineTo(x + w / 2, y + h / 2);
+    ctx.lineTo(x + w / 2 - 12, y - h / 2);
+    ctx.lineTo(x - w / 2 + 12, y - h / 2);
+    ctx.closePath();
+    ctx.fillStyle = d.kind === 'director' ? '#22304d' : '#1e2a42';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 1.5; ctx.stroke();
+    // وجه المكتب
+    ctx.fillStyle = '#141d30';
+    ctx.fillRect(x - w / 2, y + h / 2, w, 14);
+
+    // شاشة صغيرة على المكتب
+    ctx.fillStyle = 'rgba(37,99,235,.55)';
+    ctx.fillRect(x - 18, y - 6, 36, 22);
+    ctx.fillStyle = 'rgba(147,197,253,.9)';
+    ctx.fillRect(x - 15, y - 3, 30, 2.5);
+
+    // الشخص
+    const px = x, py = y - h * 0.55;
+    ctx.beginPath(); ctx.arc(px, py, 26, 0, Math.PI * 2);
+    ctx.fillStyle = d.kind === 'director' ? d.color : colorFor(d.agent.name);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2; ctx.stroke();
+
+    if (d.kind === 'agent' && d.agent.photo && roomImages[d.agent.id] && roomImages[d.agent.id].complete) {
+      ctx.save();
+      ctx.beginPath(); ctx.arc(px, py, 24, 0, Math.PI * 2); ctx.clip();
+      ctx.drawImage(roomImages[d.agent.id], px - 24, py - 24, 48, 48);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = '#fff'; ctx.font = '700 20px Cairo, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(initialOf(d.kind === 'director' ? d.name : d.agent.name), px, py + 1);
+    }
+
+    // الاسم
+    ctx.fillStyle = 'rgba(255,255,255,.92)';
+    ctx.font = '700 13px Cairo, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillText(d.kind === 'director' ? d.name : d.agent.name, x, y + h / 2 + 20);
+
+    // نقطة الحالة
+    if (d.kind === 'agent') {
+      const st = agentStatusText(d.agent);
+      ctx.beginPath(); ctx.arc(x + 26, py - 18, 6, 0, Math.PI * 2);
+      ctx.fillStyle = st.kind === 'working' ? '#f59e0b' : st.kind === 'fix' ? '#ef4444' : st.kind === 'done' ? '#22c55e' : '#64748b';
+      ctx.fill();
+    }
+  }
+
+  function drawPlayer(ctx, p, c) {
+    ctx.beginPath(); ctx.ellipse(p.x, p.y + 10, 16, 7, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = '#38bdf8'; ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.font = '700 11px Cairo, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillText('إنت', p.x, p.y + 20);
+  }
+
+  // صور الوكلاء
+  const roomImages = {};
+  state.agents.forEach(a => {
+    if (a.photo) { const img = new Image(); img.src = a.photo; roomImages[a.id] = img; img.onload = () => draw(); }
+  });
+
+  // السحب
+  let dragging = false, last = null;
+  const onDown = (e) => { dragging = true; last = pt(e); $('#roomHint').classList.add('hidden'); };
+  const onMove = (e) => {
+    if (!dragging) return;
+    const p = pt(e);
+    const dx = p.x - last.x, dy = p.y - last.y;
+    player.x = Math.max(40, Math.min(world.w - 40, player.x - dx * 1.15));
+    player.y = Math.max(180, Math.min(world.h - 40, player.y - dy * 1.15));
+    last = p;
+    draw(); nearest();
+    e.preventDefault();
+  };
+  const onUp = () => { dragging = false; last = null; nearest(); };
+  function pt(e) {
+    const t = e.touches ? e.touches[0] : e;
+    const r = canvas.getBoundingClientRect();
+    return { x: t.clientX - r.left, y: t.clientY - r.top };
+  }
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointercancel', onUp);
+
+  let currentId = null;
+  function nearest() {
+    let best = null, bd = 1e9;
+    desks.forEach(d => {
+      if (d.kind !== 'agent') return;
+      const dist = Math.hypot(d.x - player.x, (d.y - player.y) * 1.15);
+      if (dist < bd) { bd = dist; best = d; }
+    });
+    const bubble = $('#roomBubble');
+    if (best && bd < 190) {
+      if (currentId !== best.id) {
+        currentId = best.id;
+        const a = best.agent;
+        const st = agentStatusText(a);
+        const sec = state.sections.find(x => x.id === a.sectionId);
+        bubble.innerHTML = `
+          <div class="rb-name">${esc(a.name)}</div>
+          <div class="rb-sub">${esc(sec ? sec.name : '')}${a.role ? ' · ' + esc(a.role) : ''}</div>
+          <div class="rb-status ${st.kind}">${esc(st.text)}</div>`;
+        bubble.classList.remove('hidden');
+      }
+    } else if (currentId) {
+      currentId = null;
+      bubble.classList.add('hidden');
+    }
+  }
+
+  size();
+  window.addEventListener('resize', size);
+  setTimeout(() => $('#roomHint') && $('#roomHint').classList.add('hidden'), 3500);
+  nearest();
 }
 
 function renderStatus(main) {
