@@ -236,16 +236,22 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
 
 /* الغرفة */
 .room-bubble{
-  position:absolute;left:12px;right:12px;bottom:12px;
-  background:rgba(255,255,255,.97);border-radius:18px;padding:12px 14px;
+  position:absolute;left:10px;right:10px;bottom:10px;
+  background:rgba(255,255,255,.98);border-radius:18px;padding:12px 14px;
   box-shadow:0 10px 26px rgba(0,0,0,.28);
+  display:flex;flex-direction:column;gap:11px;
+  max-height:55%;overflow-y:auto;
 }
-.rb-head{display:flex;align-items:center;gap:10px}
+.rb-head{display:flex;align-items:flex-start;gap:10px}
+.rb-head>div:last-child{min-width:0;flex:1}
+.rb-name{white-space:normal;overflow-wrap:anywhere}
+.rb-sub{white-space:normal;overflow-wrap:anywhere;line-height:1.75}
+.rb-status{white-space:normal;overflow-wrap:anywhere;line-height:1.75;margin-top:0}
 .rb-av{width:42px;height:42px;border-radius:50%;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;overflow:hidden;flex:0 0 auto}
 .rb-av img{width:100%;height:100%;object-fit:cover}
-.rb-name{font-size:15px;font-weight:800;color:var(--ink)}
+.rb-name{font-size:15px;font-weight:800;color:var(--ink);line-height:1.5}
 .rb-sub{font-size:11.5px;color:var(--muted);margin-top:2px}
-.rb-status{margin-top:8px;font-size:13px;font-weight:700;line-height:1.6;padding:8px 10px;border-radius:12px}
+.rb-status{font-size:13px;font-weight:700;line-height:1.75;padding:8px 10px;border-radius:12px}
 .rb-status.working{background:var(--amber-soft);color:var(--amber)}
 .rb-status.fix{background:var(--red-soft);color:var(--red)}
 .rb-status.done{background:var(--green-soft);color:var(--green)}

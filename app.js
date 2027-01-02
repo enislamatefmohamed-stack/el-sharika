@@ -1003,7 +1003,9 @@ function renderRoom(main) {
 
   function size() {
     const w = wrap.clientWidth;
-    const h = Math.max(420, Math.min(window.innerHeight - 260, 620));
+    const top = wrap.getBoundingClientRect().top + (window.scrollY || 0);
+    const avail = window.innerHeight - (wrap.getBoundingClientRect().top) - 104;
+    const h = Math.max(300, Math.min(avail, 620));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = w * dpr; canvas.height = h * dpr;
     canvas.style.height = h + 'px';
