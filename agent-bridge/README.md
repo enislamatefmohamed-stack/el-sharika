@@ -122,3 +122,11 @@ node agent.mjs loop                                        # الحلقة الك
 curl -s "https://firestore.googleapis.com/v1/projects/majlis-codeai/databases/(default)/documents/agents/AGENT_ID/cards" \
   -H "Authorization: Bearer $TOKEN"
 ```
+
+## إنشاء كارت من الوكيل
+
+```bash
+node agent.mjs new "شغّل قناة يوتيوب الشركة وحدّثها" "انشر فيديو جديد كل أسبوع" \
+  "https://www.youtube.com/@EslamAtefCodeAI" "افتح قناة يوتيوب"
+```
+بيرجع `cardId`، وبعدها `status` و`write` بيشتغلوا عليه عادي.

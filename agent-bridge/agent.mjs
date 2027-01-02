@@ -210,6 +210,31 @@ async function main() {
     return;
   }
 
+  if (cmd === 'new') {
+    if (!a1) die('الشكل: node agent.mjs new "الأمر" "القواعد" [رابط] [اسم الزرار]');
+    const fields = {
+      agentId: { stringValue: info.agentId },
+      agentName: { stringValue: (info.agent && info.agent.name) || '' },
+      sectionId: { stringValue: (info.agent && info.agent.sectionId) || '' },
+      order: { stringValue: a1 },
+      rules: { stringValue: a2 || '' },
+      status: { stringValue: 'working' },
+      agentNote: { stringValue: '' },
+      createdAt: { integerValue: String(Date.now()) },
+      updatedAt: { integerValue: String(Date.now()) },
+      createdBy: { stringValue: EMAIL }
+    };
+    if (a3) fields.agentButton = { mapValue: { fields: { label: { stringValue: a4 || 'افتح' }, url: { stringValue: a3 } } } };
+    const res = await fetch(`${BASE}/agents/${info.agentId}/cards`, {
+      method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify({ fields })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) die(`إنشاء الكارت فشل: ${res.status} ${JSON.stringify(data.error || {})}`);
+    console.log(JSON.stringify({ ok: true, cardId: data.name.split('/').pop() }));
+    return;
+  }
+
   if (cmd === 'whoami') {
     console.log(JSON.stringify({ account: info.accountId, agentId: info.agentId, agentName: info.agent && info.agent.name, sectionId: info.agent && info.agent.sectionId }, null, 2));
     return;
@@ -236,7 +261,7 @@ async function main() {
     return;
   }
 
-  die('أوامر متاحة: whoami | cards | show <id> | status <id> <status> "نص" | write <id> "نص" [رابط] [اسم الزرار] | status-agent "حالة" "نص" | loop');
+  die('أوامر متاحة: whoami | cards | show <id> | status <id> <status> "نص" | new "الأمر" "القواعد" [رابط] [اسم الزرار] | write <id> "نص" [رابط] [اسم الزرار] | status-agent "حالة" "نص" | loop');
 }
 
 main().catch(e => die(e && e.message ? e.message : String(e)));
