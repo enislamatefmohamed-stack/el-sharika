@@ -107,7 +107,10 @@ service cloud.firestore {
     match /requests/{r} {
       allow read: if isAdmin() || (approved() && (resource.data.fromId == myId() || resource.data.toId == myId()));
       allow create: if approved() && request.resource.data.fromId == myId() && request.resource.data.toId != myId();
-      allow update: if isAdmin() || (approved() && (resource.data.toId == myId() || resource.data.fromId == myId()));
+      allow update: if isAdmin() || (approved() && (resource.data.toId == myId() || resource.data.fromId == myId()) &&
+        request.resource.data.fromId == resource.data.fromId &&
+        request.resource.data.toId == resource.data.toId &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','seenAt','startedAt','doneAt','fixNote','thread','updatedAt','reply','repliedAt']));
       allow delete: if false;
     }
     match /audit/{x} {

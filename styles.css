@@ -294,3 +294,19 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
   box-shadow:0 12px 30px rgba(0,0,0,.3);z-index:60;font-size:13.5px;font-weight:700}
 .req-toast.on{display:flex}
 .req-toast button{background:#2563eb;color:#fff;border:0;border-radius:10px;padding:8px 14px;font-family:inherit;font-weight:800;font-size:13px}
+
+/* الطلبات: حالة + سجل أوقات + تعقيب */
+.req-time { font-size: 11.5px; color: #8a93a3; margin-top: 6px; }
+.req-count { font-size: 11.5px; color: #8a93a3; font-weight: 500; margin-inline-start: 6px; }
+.req-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.req-reply { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+.req-reply .inp { flex: 1; margin: 0; }
+.req-thread { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.req-msg { font-size: 13px; line-height: 1.6; padding: 8px 10px; border-radius: 12px; max-width: 88%; position: relative; }
+.req-msg.me { background: #eef4ff; color: #123; align-self: flex-start; }
+.req-msg.them { background: #f3f5f8; color: #123; align-self: flex-end; }
+.req-msg-who { display: block; font-size: 11px; color: #6b7280; margin-bottom: 2px; }
+.req-msg-at { display: block; font-size: 10.5px; color: #98a1b0; margin-top: 3px; }
+
+.req-reply .inp { border: 1px solid #e3e7ee; border-radius: 12px; padding: 10px 12px; background: #fff; font-family: inherit; font-size: 13px; }
+.req-reply .btn { white-space: nowrap; }

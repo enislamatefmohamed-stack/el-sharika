@@ -470,7 +470,7 @@ async function addAgent(sectionId, data) {
     sectionId,
     name: data.name, role: data.role || '', photo: data.photo || '',
     driveEmail: data.driveEmail || '', loginEmail: data.loginEmail || '',
-    loginPassword: data.password || '',
+    passwordInVault: !!data.password,
     order: 999, createdAt: Date.now()
   };
   if (state.mode === 'cloud' && fb) {
@@ -669,6 +669,7 @@ function renderAgent(main, aid) {
     ${a.driveEmail || a.loginEmail ? `<div class="row-line" style="display:block;font-size:12.5px;line-height:1.9">
       ${a.driveEmail ? `<div>درايف: <span dir="ltr">${esc(a.driveEmail)}</span></div>` : ''}
       ${a.loginEmail ? `<div>دخول: <span dir="ltr">${esc(a.loginEmail)}</span></div>` : ''}
+      ${a.loginEmail ? `<div>الباسورد: محفوظ في الخزنة 🔒</div>` : ''}
     </div>` : ''}
     ${isAdmin() ? `<div class="adm-row"><button class="btn soft sm" id="editAgBtn">تعديل الوكيل</button><button class="btn red sm" id="delAgBtn">حذف الوكيل</button></div>` : ''}
     <div id="cardsList">${cards.length ? cards.map(c => cardItem(c, false)).join('') : `<div class="empty"><b>مفيش كروت</b>ضيف كارت واكتب الأمر وقواعده.</div>`}</div>
@@ -722,19 +723,72 @@ function myAccountId() {
   return String(state.user.email).split('@')[0].toLowerCase();
 }
 
+const REQ_ST = {
+  sent:    { label: 'اتبعت',          cls: 'idle' },
+  seen:    { label: 'شافه',           cls: 'working' },
+  working: { label: 'شغال عليه',      cls: 'working' },
+  done:    { label: 'تم',             cls: 'done' },
+  fix:     { label: 'محتاج مراجعة',   cls: 'fix' }
+};
+
 function reqStatus(r) {
-  return r.status === 'answered' ? { cls: 'done', label: 'تم الرد' } : { cls: 'working', label: 'مستني' };
+  return REQ_ST[r.status] || REQ_ST.sent;
+}
+
+function reqTimeline(r) {
+  const bits = [];
+  if (r.seenAt) bits.push('شافه ' + fmtTime(r.seenAt));
+  if (r.startedAt) bits.push('بدأ ' + fmtTime(r.startedAt));
+  if (r.doneAt) bits.push('تم ' + fmtTime(r.doneAt));
+  if (!bits.length) return 'لسه ما وصلوش';
+  return bits.join(' · ');
+}
+
+function reqThread(r) {
+  const list = Array.isArray(r.thread) ? r.thread : [];
+  if (!list.length) return '';
+  return `<div class="req-thread">${list.map(m => `
+    <div class="req-msg ${m.by === r.toId ? 'them' : 'me'}"><span class="req-msg-who">${esc(m.name || '')}</span>${esc(m.text || '')}<span class="req-msg-at">${fmtTime(m.at)}</span></div>`).join('')}</div>`;
 }
 
 function requestItem(r, mine) {
   const st = reqStatus(r);
+  const me = myAccountId();
+  const isReceiver = r.toId === me;
   return `<div class="oc req-item" data-req="${esc(r.id)}">
     <div class="oc-top"><span class="oc-time">${fmtTime(r.createdAt)}</span>
       <span class="chip ${st.cls}"><i></i>${st.label}</span></div>
     <div class="oc-agent">${mine ? 'إلى: ' + esc(r.toName || '') : 'من: ' + esc(r.fromName || '')}</div>
     <p class="oc-text">${esc(r.text || '')}</p>
-    ${r.reply ? `<div class="oc-note" style="background:#ecfdf5;color:#065f46"><b>الرد:</b> ${esc(r.reply)}</div>` : ''}
+    <div class="req-time">${esc(reqTimeline(r))}</div>
+    ${r.fixNote ? `<div class="oc-note bad">${esc(r.fixNote)}</div>` : ''}
+    ${reqThread(r)}
+    ${isReceiver && !mine ? `<div class="req-actions">
+      ${r.status === 'sent' ? `<button class="btn soft sm" data-act="seen">استلمت</button>` : ''}
+      ${r.status !== 'working' && r.status !== 'done' ? `<button class="btn soft sm" data-act="working">بدأت</button>` : ''}
+      ${r.status !== 'done' ? `<button class="btn green sm" data-act="done">خلصت</button>` : ''}
+    </div>` : ''}
+    <div class="req-reply">
+      <input class="inp" data-reply="${esc(r.id)}" placeholder="${isReceiver ? 'تعقيب للمرسل…' : 'رد على التعقيب…'}">
+      <button class="btn primary sm" data-send="${esc(r.id)}">إرسال</button>
+    </div>
   </div>`;
+}
+
+async function patchRequest(id, patch) {
+  if (state.mode === 'cloud' && fb) {
+    await fb.fsMod.updateDoc(fb.fsMod.doc(fb.db, 'requests', id), { ...patch, updatedAt: Date.now() });
+  } else {
+    const r = state.requests.find(x => x.id === id);
+    if (r) Object.assign(r, patch, { updatedAt: Date.now() });
+  }
+}
+
+async function markSeen(list) {
+  const todo = list.filter(r => r.status === 'sent' || !r.seenAt);
+  for (const r of todo) {
+    try { await patchRequest(r.id, { status: r.status === 'sent' ? 'seen' : r.status, seenAt: Date.now() }); } catch (e) { console.warn('seen', e); }
+  }
 }
 
 function renderOrders(main) {
@@ -743,11 +797,11 @@ function renderOrders(main) {
   const members = (state.members || []).filter(m => m.id !== me);
   const incoming = state.requests.filter(r => r.toId === me);
   const outgoing = state.requests.filter(r => r.fromId === me);
-  const pendingIn = incoming.filter(r => r.status !== 'answered');
+  const pendingIn = incoming.filter(r => r.status !== 'done');
 
   main.innerHTML = `
     <div class="page-head"><div><h1 class="page-title">الطلبات</h1>
-      <div class="page-sub">${ar2(pendingIn.length)} طلب مستني رد</div></div></div>
+      <div class="page-sub">${ar2(pendingIn.length)} طلب عندك لسه ما خلصش</div></div></div>
 
     <div class="section-title">الأعضاء</div>
     <div id="memList">
@@ -761,23 +815,53 @@ function renderOrders(main) {
 
     ${incoming.length ? `<div class="section-title">وارد ليك</div><div id="inList">${incoming.map(r => requestItem(r, false)).join('')}</div>` : ''}
 
-    ${outgoing.length ? `<div class="section-title">طلباتك</div><div id="outList">${outgoing.map(r => requestItem(r, true)).join('')}</div>` : ''}
+    ${outgoing.length ? `<div class="section-title">طلباتك <span class="req-count">${ar2(outgoing.filter(r => r.seenAt).length)} اتشافت · ${ar2(outgoing.filter(r => !r.seenAt).length)} لسه</span></div><div id="outList">${outgoing.map(r => requestItem(r, true)).join('')}</div>` : ''}
     <div style="height:14px"></div>`;
 
   $$('[data-mem]').forEach(b => b.onclick = () => {
     const m = members.find(x => x.id === b.dataset.mem);
     if (m) openNewRequest(m);
   });
-  $$('#inList .req-item').forEach(el => el.onclick = () => {
-    const r = incoming.find(x => x.id === el.dataset.req);
-    if (r && r.status !== 'answered') openReplyRequest(r);
+
+  const byId = id => state.requests.find(r => r.id === id);
+
+  $$('[data-act]').forEach(b => b.onclick = async (ev) => {
+    ev.stopPropagation();
+    const card = b.closest('.req-item');
+    const r = byId(card.dataset.req);
+    if (!r) return;
+    const act = b.dataset.act;
+    const now = Date.now();
+    const patch = act === 'seen' ? { status: 'seen', seenAt: r.seenAt || now }
+      : act === 'working' ? { status: 'working', seenAt: r.seenAt || now, startedAt: r.startedAt || now }
+      : { status: 'done', seenAt: r.seenAt || now, startedAt: r.startedAt || now, doneAt: now };
+    b.disabled = true;
+    try { await patchRequest(r.id, patch); Object.assign(r, patch); render(); }
+    catch (e) { b.disabled = false; alert('مش اتبعت: ' + String(e.message || e)); }
   });
+
+  $$('[data-send]').forEach(b => b.onclick = async (ev) => {
+    ev.stopPropagation();
+    const id = b.dataset.send;
+    const r = byId(id);
+    const inp = document.querySelector('[data-reply="' + id + '"]');
+    const text = inp ? inp.value.trim() : '';
+    if (!r || !text) return;
+    const meName = (state.members.find(m => m.id === me) || {}).name || (state.user ? state.user.email.split('@')[0] : 'أنا');
+    const thread = (Array.isArray(r.thread) ? r.thread : []).concat([{ by: me, name: meName, text, at: Date.now() }]);
+    b.disabled = true;
+    try { await patchRequest(r.id, { thread }); r.thread = thread; render(); }
+    catch (e) { b.disabled = false; alert('مش اتبعت: ' + String(e.message || e)); }
+  });
+
+  // «شافه» بيتسجل أول ما المستقبِل يفتح صفحة الطلبات
+  if (state.mode === 'cloud' && incoming.some(r => !r.seenAt)) markSeen(incoming);
 }
 
 function openNewRequest(member) {
   openSheet('طلب لـ ' + (member.name || member.id), `
     <label class="fld"><span>اكتب الطلب</span><textarea id="reqText" placeholder="اكتب اللي محتاجه من العضو…"></textarea></label>
-    <button class="btn primary" id="sendReq">ابعت الطلب</button>
+    <button class="btn primary" id="sendReq">إرسال</button>
     <div id="reqRes"></div>`);
   const btn = $('#sendReq');
   btn.onclick = async () => {
@@ -786,7 +870,7 @@ function openNewRequest(member) {
     btn.disabled = true; btn.textContent = 'بيبعت…';
     const me = myAccountId();
     const myName = (state.members.find(m => m.id === me) || {}).name || (state.user ? state.user.email.split('@')[0] : 'أنا');
-    const req = { fromId: me, fromName: myName, toId: member.id, toName: member.name || member.id, text: t, status: 'pending', createdAt: Date.now() };
+    const req = { fromId: me, fromName: myName, toId: member.id, toName: member.name || member.id, text: t, status: 'sent', thread: [], createdAt: Date.now() };
     try {
       if (state.mode === 'cloud' && fb) {
         await fb.fsMod.addDoc(fb.fsMod.collection(fb.db, 'requests'), req);
@@ -796,33 +880,30 @@ function openNewRequest(member) {
       closeSheet(); render();
     } catch (e) {
       $('#reqRes').innerHTML = '<p class="login-err">' + esc(String(e.message || e)) + '</p>';
-      btn.disabled = false; btn.textContent = 'ابعت الطلب';
+      btn.disabled = false; btn.textContent = 'إرسال';
     }
   };
 }
 
 function openReplyRequest(r) {
-  openSheet('رد على ' + (r.fromName || ''), `
-    <div class="oc" style="margin-bottom:12px"><p class="oc-text">${esc(r.text || '')}</p></div>
-    <label class="fld"><span>ردك</span><textarea id="repText" placeholder="اكتب الرد…"></textarea></label>
-    <button class="btn primary" id="sendRep">ابعت الرد</button>
+  const st = reqStatus(r);
+  openSheet('طلب من ' + (r.fromName || ''), `
+    <div class="oc" style="margin-bottom:12px"><div class="oc-top"><span class="oc-time">${fmtTime(r.createdAt)}</span><span class="chip ${st.cls}"><i></i>${st.label}</span></div><p class="oc-text">${esc(r.text || '')}</p><div class="req-time">${esc(reqTimeline(r))}</div></div>
+    <label class="fld"><span>تعقيب / سؤال</span><textarea id="repText" placeholder="اكتب ملاحظتك…"></textarea></label>
+    <button class="btn primary" id="sendRep">إرسال</button>
     <div id="repRes"></div>`);
   const btn = $('#sendRep');
   btn.onclick = async () => {
     const t = $('#repText').value.trim();
     if (!t) return;
     btn.disabled = true; btn.textContent = 'بيبعت…';
-    try {
-      if (state.mode === 'cloud' && fb) {
-        await fb.fsMod.updateDoc(fb.fsMod.doc(fb.db, 'requests', r.id), { reply: t, status: 'answered', repliedAt: Date.now() });
-      } else {
-        const x = state.requests.find(y => y.id === r.id);
-        if (x) { x.reply = t; x.status = 'answered'; x.repliedAt = Date.now(); }
-      }
-      closeSheet(); render();
-    } catch (e) {
+    const me = myAccountId();
+    const meName = (state.members.find(m => m.id === me) || {}).name || me;
+    const thread = (Array.isArray(r.thread) ? r.thread : []).concat([{ by: me, name: meName, text: t, at: Date.now() }]);
+    try { await patchRequest(r.id, { thread }); r.thread = thread; closeSheet(); render(); }
+    catch (e) {
       $('#repRes').innerHTML = '<p class="login-err">' + esc(String(e.message || e)) + '</p>';
-      btn.disabled = false; btn.textContent = 'ابعت الرد';
+      btn.disabled = false; btn.textContent = 'إرسال';
     }
   };
 }
@@ -846,7 +927,7 @@ function notifyRequest(r) {
 function checkNewRequests() {
   const me = myAccountId();
   state.requests.forEach(r => {
-    if (r.toId !== me || r.status === 'answered') return;
+    if (r.toId !== me || r.status !== 'sent') return;
     if (seenReq.has(r.id)) return;
     seenReq.add(r.id);
     notifyRequest(r);
@@ -1753,7 +1834,7 @@ function openEditAgent(a) {
     <label class="fld"><span>وصف شغله</span><textarea id="eaRole">${esc(a.role || '')}</textarea></label>
     <label class="fld"><span>إيميل الدرايف</span><input id="eaDrive" dir="ltr" value="${esc(a.driveEmail || '')}"></label>
     <label class="fld"><span>إيميل الدخول</span><input id="eaLogin" dir="ltr" value="${esc(a.loginEmail || '')}"></label>
-    <label class="fld"><span>كلمة السر</span><input id="eaPass" type="text" dir="ltr" placeholder="سيبها فاضية لو مش عايز تغيّرها"></label>
+    <label class="fld"><span>كلمة السر</span><input id="eaPass" type="text" dir="ltr" placeholder="سيبها فاضية لو مش عايز تغيّرها"><small style="color:#6b7280;font-size:11.5px;display:block;margin-top:6px">بتتحفظ في الخزنة بس — مش بتتخزن في الداتابيز.</small></label>
     <button class="btn primary" id="saveAgEdit">احفظ التعديل</button>
     <div id="eaRes"></div>`);
   let photo = a.photo || '';
@@ -2094,8 +2175,11 @@ async function boot() {
       { id: 'idris', name: 'إدريس' }, { id: 'karem.adam', name: 'كريم' }, { id: 'blal.adam', name: 'بلال' }
     ];
     state.requests = [
-      { id: 'r1', fromId: 'adam', fromName: 'آدم', toId: 'keranlab2', toName: 'إسلام', text: 'محتاج مراجعة خطة المحتوى قبل النشر', status: 'pending', createdAt: Date.now() - 420000 },
-      { id: 'r2', fromId: 'keranlab2', fromName: 'إسلام', toId: 'karem.adam', toName: 'كريم', text: 'جهّز ٤ فيديوهات الأسبوع الجاي', status: 'answered', reply: 'تمام، هبدأ النهاردة وأبعتلك الخطة', repliedAt: Date.now() - 300000, createdAt: Date.now() - 900000 }
+      { id: 'r1', fromId: 'adam', fromName: 'آدم', toId: 'keranlab2', toName: 'إسلام', text: 'محتاج مراجعة خطة المحتوى قبل النشر', status: 'sent', thread: [], createdAt: Date.now() - 420000 },
+      { id: 'r2', fromId: 'keranlab2', fromName: 'إسلام', toId: 'karem.adam', toName: 'كريم', text: 'جهّز ٤ فيديوهات الأسبوع الجاي', status: 'working', seenAt: Date.now() - 800000, startedAt: Date.now() - 600000, createdAt: Date.now() - 900000,
+        thread: [{ by: 'karem.adam', name: 'كريم', text: 'تمام، هبدأ النهاردة وأبعتلك الخطة', at: Date.now() - 590000 }] },
+      { id: 'r3', fromId: 'keranlab2', fromName: 'إسلام', toId: 'aser', toName: 'آسر', text: 'راجع كروت قسم الإنتاج', status: 'done', seenAt: Date.now() - 3000000, startedAt: Date.now() - 2400000, doneAt: Date.now() - 600000, createdAt: Date.now() - 3600000,
+        thread: [] }
     ];
     state.sections = [
       { id: 's1', directorId: 'adam', name: 'السوشيال', order: 1, createdAt: 1 },
